@@ -2,13 +2,19 @@
 
 import Logo from "@/components/Logo";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "@/lib/store";
 
 export default function Navbar() {
   const pathname = usePathname();
-  const { currentUser, logout, pending } = useStore();
+  const router = useRouter();
+  const { currentUser, logout: storeLogout, pending } = useStore();
+  // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
+  const logout = () => {
+    storeLogout();
+    if (pathname.startsWith("/admin") || pathname.startsWith("/my-submissions")) router.replace("/");
+  };
   const [open, setOpen] = useState(false);
   const linksRef = useRef<HTMLElement | null>(null);
   const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
