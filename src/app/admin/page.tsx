@@ -1,0 +1,167 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Guard from "@/components/Guard";
+import StatusBadge from "@/components/StatusBadge";
+import { useStore } from "@/lib/store";
+import { timeAgo } from "@/lib/utils";
+
+const TEMPLATES = [
+  "Not widely used yet. Add a source or more examples, then resubmit.",
+  "Too close to a word that is already in the archive.",
+  "The meaning is unclear. Explain it in simpler words.",
+  "The example doesn't show how people really use it.",
+  "Contains content we can't publish.",
+];
+
+function Content() {
+  const { pending, approved, slangs, getUser, approve, reject } = useStore();
+  const [tab, setTab] = useState<"pending" | "reviewed">("pending");
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const rejected = slangs.filter((s) => s.status === "rejected");
+  const reviewed = useMemo(
+    () => slangs.filter((s) => s.status !== "pending").sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? "")).slice(0, 20),
+    [slangs],
+  );
+  const target = pending.find((s) => s.id === rejectingId);
+
+  const close = () => {
+    setRejectingId(null);
+    setReason("");
+    setError(null);
+  };
+  const confirmReject = () => {
+    if (reason.trim().length < 5) return setError("Write a reason of at least 5 characters so the user knows what to fix.");
+    if (rejectingId) reject(rejectingId, reason);
+    close();
+  };
+
+  return (
+    <div className="container section" style={{ paddingTop: 20 }}>
+      <h1 className="page-title">Review queue</h1>
+      <p className="lead" style={{ marginBottom: 24 }}>
+        Approve words that are real and widely used. A rejection needs a reason, and the user sees it.
+      </p>
+
+      <div className="summary-row">
+        <span className="summary-pill"><b>{pending.length}</b>waiting</span>
+        <span className="summary-pill"><b>{approved.length}</b>approved</span>
+        <span className="summary-pill"><b>{rejected.length}</b>rejected</span>
+      </div>
+
+      <div className="filters" role="tablist">
+        <button role="tab" aria-selected={tab === "pending"} className={`fpill ${tab === "pending" ? "on" : ""}`} onClick={() => setTab("pending")}>
+          Waiting<b>{pending.length}</b>
+        </button>
+        <button role="tab" aria-selected={tab === "reviewed"} className={`fpill ${tab === "reviewed" ? "on" : ""}`} onClick={() => setTab("reviewed")}>
+          Recently reviewed<b>{reviewed.length}</b>
+        </button>
+      </div>
+
+      {tab === "pending" ? (
+        pending.length === 0 ? (
+          <div className="empty">
+            <span className="big">🎉</span>
+            <h2>Queue is clear</h2>
+            <p>Nothing is waiting for review.</p>
+          </div>
+        ) : (
+          <div className="sub-list">
+            {pending.map((s, i) => {
+              const author = getUser(s.authorId);
+              return (
+                <div key={s.id} className="sub-item" data-s="pending" style={{ animationDelay: `${i * 50}ms` }}>
+                  <div className="sub-top">
+                    <h3>{s.word}</h3>
+                    <span className={`tag ${s.category}`}>{s.category}</span>
+                  </div>
+                  <p>{s.meaning}</p>
+                  <p style={{ marginTop: 10, color: "var(--ink)" }}>
+                    <b>Example: </b>“{s.example}”
+                  </p>
+                  {s.origin && (
+                    <p style={{ marginTop: 4 }}>
+                      <b style={{ color: "var(--ink)" }}>Origin: </b>
+                      {s.origin}
+                    </p>
+                  )}
+                  <p className="sub-meta">
+                    by {author?.username ?? "unknown"}, {timeAgo(s.createdAt)}
+                  </p>
+                  <div className="sub-actions">
+                    <button className="btn btn-ok btn-sm" onClick={() => approve(s.id)}>
+                      Approve
+                    </button>
+                    <button className="btn btn-danger btn-sm" onClick={() => setRejectingId(s.id)}>
+                      Reject with reason
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <div className="sub-list">
+          {reviewed.map((s) => (
+            <div key={s.id} className="sub-item" data-s={s.status}>
+              <div className="sub-top">
+                <h3>{s.word}</h3>
+                <StatusBadge status={s.status} />
+              </div>
+              <p className="sub-meta">
+                by {getUser(s.authorId)?.username ?? "unknown"}, reviewed {s.reviewedAt ? timeAgo(s.reviewedAt) : ""}
+              </p>
+              {s.rejectionReason && (
+                <div className="reason">
+                  <b>Reason given</b>
+                  {s.rejectionReason}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {target && (
+        <div className="modal-backdrop" onClick={close}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Reject submission">
+            <h3>Reject “{target.word}”?</h3>
+            <p className="lead" style={{ fontSize: "0.98rem", marginBottom: 16 }}>
+              Pick a quick reason or write your own. The user will see it and can fix and resubmit.
+            </p>
+            <div className="rtemplates">
+              {TEMPLATES.map((t) => (
+                <button key={t} type="button" className="rt" onClick={() => { setReason(t); setError(null); }}>
+                  {t.split(".")[0]}
+                </button>
+              ))}
+            </div>
+            <div className="form">
+              {error && <div className="form-error" role="alert">{error}</div>}
+              <div className="field">
+                <textarea autoFocus value={reason} maxLength={240} placeholder="What should the user change?" onChange={(e) => setReason(e.target.value)} />
+                <div className="hint"><span /><span>{reason.length}/240</span></div>
+              </div>
+            </div>
+            <div className="modal-actions">
+              <button className="btn btn-ghost btn-sm" onClick={close}>Cancel</button>
+              <button className="btn btn-danger btn-sm" onClick={confirmReject}>Reject with this reason</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Guard role="admin">
+      <Content />
+    </Guard>
+  );
+}

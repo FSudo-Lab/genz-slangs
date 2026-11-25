@@ -1,0 +1,119 @@
+"use client";
+
+import Logo from "@/components/Logo";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useStore } from "@/lib/store";
+
+export default function Navbar() {
+  const pathname = usePathname();
+  const { currentUser, logout, pending } = useStore();
+  const [open, setOpen] = useState(false);
+  const linksRef = useRef<HTMLElement | null>(null);
+  const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
+
+  const links = [
+    { href: "/", label: "Home" },
+    { href: "/archive", label: "Archive" },
+    { href: "/leaderboard", label: "Top 10" },
+    ...(currentUser ? [{ href: "/my-submissions", label: "My words" }] : []),
+    ...(currentUser?.role === "admin" ? [{ href: "/admin", label: "Review", badge: pending.length }] : []),
+  ];
+
+  const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const activeHref = links.find((l) => isActive(l.href))?.href;
+
+  // Slide the highlighter under the active link (measured once per change, no per-frame work).
+  useEffect(() => {
+    const measure = () => {
+      const nav = linksRef.current;
+      if (!nav) return;
+      const el = nav.querySelector<HTMLElement>(`[data-href="${activeHref}"]`);
+      if (!el) return setSlider((s) => ({ ...s, o: 0 }));
+      setSlider({ x: el.offsetLeft, w: el.offsetWidth, o: 1 });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [activeHref, currentUser, pending.length]);
+
+  useEffect(() => setOpen(false), [pathname]);
+
+  return (
+    <header className="nav">
+      <div className="container">
+        <div className="nav-pill">
+          <Link href="/" className="brand">
+            <Logo height={44} />
+          </Link>
+
+          <nav className="nav-links" aria-label="Main" ref={linksRef} style={{ ["--x" as string]: `${slider.x}px`, ["--w" as string]: `${slider.w}px`, ["--o" as string]: slider.o } as CSSProperties}>
+            <span className="nav-slider" aria-hidden="true" />
+            {links.map((l) => (
+              <Link key={l.href} href={l.href} data-href={l.href} className={`nav-link ${isActive(l.href) ? "active" : ""}`}>
+                {l.label}
+                {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="nav-actions">
+            {currentUser ? (
+              <>
+                <span className="user-chip">
+                  <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
+                  {currentUser.username}
+                </span>
+                <Link href="/submit" className="btn btn-primary btn-sm">
+                  + Submit a word
+                </Link>
+                <button className="btn btn-ghost btn-sm" onClick={logout}>
+                  Log out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href={loginHref} className="btn btn-ghost btn-sm">
+                  Log in
+                </Link>
+                <Link href="/submit" className="btn btn-primary btn-sm">
+                  + Submit a word
+                </Link>
+              </>
+            )}
+          </div>
+
+          <button className={`menu-toggle ${open ? "open" : ""}`} aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        <div className={`nav-sheet ${open ? "open" : ""}`}>
+          {links.map((l) => (
+            <Link key={l.href} href={l.href} className={`nav-link ${isActive(l.href) ? "active" : ""}`}>
+              {l.label}
+              {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
+            </Link>
+          ))}
+          <div className="sheet-actions">
+            {currentUser ? (
+              <>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Submit a word</Link>
+                <button className="btn btn-ghost btn-sm" onClick={logout}>Log out</button>
+              </>
+            ) : (
+              <>
+                <Link href={loginHref} className="btn btn-ghost btn-sm">Log in</Link>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Submit a word</Link>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}
