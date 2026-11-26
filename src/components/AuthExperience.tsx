@@ -253,6 +253,12 @@ interface FaceProps {
   busy: boolean;
 }
 
+interface TermsProps {
+  agreed: boolean;
+  setAgreed: (v: boolean) => void;
+  openTerms: (trigger: HTMLElement | null) => void;
+}
+
 type LoginView = "login" | "forgot" | "sent";
 
 function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
@@ -375,12 +381,7 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
                 <FieldError id="l-email-err" message={fieldErr.email} />
               </div>
               <div className={`a-field in-up ${fieldErr.password ? "invalid" : ""}`} style={{ ["--i" as string]: 2 } as CSSProperties}>
-                <div className="a-label-row">
-                  <label htmlFor="l-password">Password</label>
-                  <button type="button" className="a-link" onClick={() => { setView("forgot"); setFieldErr({}); setError(null); }}>
-                    Forgot password?
-                  </button>
-                </div>
+                <label htmlFor="l-password">Password</label>
                 <PasswordInput
                   id="l-password"
                   value={password}
@@ -399,16 +400,21 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
               </div>
             </fieldset>
           </form>
-          <div className="a-demo in-up" style={{ ["--i" as string]: 4 } as CSSProperties}>
+          <div className="a-foot in-up" style={{ ["--i" as string]: 4 } as CSSProperties}>
+            <button type="button" className="a-link" onClick={() => { setView("forgot"); setFieldErr({}); setError(null); }} disabled={locked}>
+              Forgot password?
+            </button>
+            <span className="a-note">
+              New here? <button type="button" onClick={() => onSwitch("signup")} disabled={locked}>Sign up</button>
+            </span>
+          </div>
+          <div className="a-demo in-up" style={{ ["--i" as string]: 5 } as CSSProperties}>
             Trying the demo? Password is demo1234.
             <div className="a-demo-row">
               <button type="button" className="a-chip" onClick={() => fill("kyla@genzarchives.test")} disabled={locked}>Fill as user</button>
               <button type="button" className="a-chip" onClick={() => fill("admin@genzarchives.test")} disabled={locked}>Fill as admin</button>
             </div>
           </div>
-          <p className="a-note in-up" style={{ ["--i" as string]: 5 } as CSSProperties}>
-            New here? <button type="button" onClick={() => onSwitch("signup")}>Create an account</button>
-          </p>
         </>
       )}
 
@@ -464,14 +470,14 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
   );
 }
 
-function SignupFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
+function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed, openTerms }: FaceProps & TermsProps) {
   const { signup } = useStore();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [touchedConfirm, setTouchedConfirm] = useState(false);
-  type Errs = { username?: string; email?: string; password?: string; confirm?: string };
+  type Errs = { username?: string; email?: string; password?: string; confirm?: string; terms?: string };
   const [fieldErr, setFieldErr] = useState<Errs>({});
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
@@ -503,9 +509,10 @@ function SignupFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
     else if (!pw.ok) errs.password = `Password needs ${listJoin(pw.missing)}.`;
     if (!confirm) errs.confirm = "Confirm your password.";
     else if (confirm !== password) errs.confirm = "Passwords do not match.";
+    if (!agreed) errs.terms = "Agree to the Terms and Privacy Notice to create an account.";
     setFieldErr(errs);
     setTouchedConfirm(true);
-    const first = errs.username ? "s-username" : errs.email ? "s-email" : errs.password ? "s-password" : errs.confirm ? "s-confirm" : null;
+    const first = errs.username ? "s-username" : errs.email ? "s-email" : errs.password ? "s-password" : errs.confirm ? "s-confirm" : errs.terms ? "s-terms" : null;
     if (first) {
       setError(null);
       document.getElementById(first)?.focus();
@@ -592,23 +599,21 @@ function SignupFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
               }}
               autoComplete="new-password"
               invalid={!!fieldErr.password}
-              describedBy="s-password-note"
+              describedBy={password ? "s-password-note" : undefined}
             />
-            <div className="strength" data-level={pw.level} aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </div>
-            <p className="strength-note" id="s-password-note" aria-live="polite">
-              {password ? (
-                <>
+            {password && (
+              <div className="strength-wrap">
+                <div className="strength" data-level={pw.level} aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+                <p className="strength-note" id="s-password-note" aria-live="polite">
                   <b className="lvl">{STRENGTH_LABEL[pw.level]}.</b> {pw.ok ? "Nice, that meets every requirement." : `Add ${listJoin(pw.missing)}.`}
-                </>
-              ) : (
-                "Use 8 or more characters with upper and lowercase letters, a number, and a symbol."
-              )}
-            </p>
-            <FieldError id="s-password-err" message={fieldErr.password} />
+                </p>
+              </div>
+            )}
+            <FieldError id="s-password-err" message={password ? undefined : fieldErr.password} />
           </div>
           <div className={`a-field ${confirmError ? "invalid" : ""}`}>
             <label htmlFor="s-confirm">Confirm password</label>
@@ -629,6 +634,33 @@ function SignupFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
             <div id="s-confirm-note" aria-live="polite">
               {confirmError ? <FieldError id="s-confirm-err" message={confirmError} /> : confirmOk ? <p className="field-ok">Passwords match.</p> : null}
             </div>
+          </div>
+          <div className={`a-field ${fieldErr.terms ? "invalid" : ""}`}>
+            <div className="a-check">
+              <input
+                id="s-terms"
+                type="checkbox"
+                checked={agreed}
+                onChange={(e) => {
+                  setAgreed(e.target.checked);
+                  clear("terms");
+                }}
+                aria-invalid={fieldErr.terms ? true : undefined}
+                aria-describedby={fieldErr.terms ? "s-terms-err" : undefined}
+              />
+              <label htmlFor="s-terms">
+                I agree to the{" "}
+                <button type="button" className="a-link" onClick={(e) => openTerms(e.currentTarget)}>
+                  Terms
+                </button>{" "}
+                and{" "}
+                <button type="button" className="a-link" onClick={(e) => openTerms(e.currentTarget)}>
+                  Privacy Notice
+                </button>
+                , and I consent to my data being processed as described.
+              </label>
+            </div>
+            <FieldError id="s-terms-err" message={fieldErr.terms} />
           </div>
           <MagneticButton disabled={busy} loading={pending} loadingText="Creating account…">Create account</MagneticButton>
         </fieldset>
@@ -651,6 +683,61 @@ function Tabs({ onSwitch }: { onSwitch: (m: Mode) => void }) {
       <button type="button" onClick={() => onSwitch("signup")}>
         Sign up
       </button>
+    </div>
+  );
+}
+
+/* ---------- terms and privacy dialog (rendered at stage level, outside the flipping card) ---------- */
+function TermsDialog({ onClose, onAgree }: { onClose: () => void; onAgree: () => void }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    el?.querySelector<HTMLElement>("button")?.focus();
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "Tab" && el) {
+        const items = Array.from(el.querySelectorAll<HTMLElement>("button"));
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="a-modal" onClick={onClose}>
+      <div className="a-dialog" ref={ref} role="dialog" aria-modal="true" aria-labelledby="terms-title" onClick={(e) => e.stopPropagation()}>
+        <div className="a-dialog-head">
+          <h2 id="terms-title">Terms and Privacy Notice</h2>
+          <button type="button" className="a-dialog-x" onClick={onClose} aria-label="Close">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19" /></svg>
+          </button>
+        </div>
+        <div className="a-dialog-body" tabIndex={0}>
+          <h3>Terms of use</h3>
+          <ul>
+            <li>genzarchives is a community dictionary of Gen Z slang. You can browse without an account.</li>
+            <li>Words you submit are reviewed by an admin before they are published. We may edit, reject, or remove any entry.</li>
+            <li>Submit only your own definitions and examples. Do not post hateful, harassing, or unlawful content.</li>
+            <li>You are responsible for your account and for keeping your password private.</li>
+          </ul>
+          <h3>Privacy notice</h3>
+          <p>We process personal data in line with the Philippine Data Privacy Act of 2012 (RA 10173).</p>
+          <ul>
+            <li><b>What we collect:</b> your username, email address, and the words you submit.</li>
+            <li><b>Why:</b> to run your account, show your submissions, and let admins review them.</li>
+            <li><b>Who sees it:</b> your username appears with words you submit. Your email is visible only to admins.</li>
+            <li><b>Your rights:</b> you can ask to access, correct, or delete your data at any time.</li>
+          </ul>
+          <p className="a-dialog-note">This is the MVP draft text. It will be replaced by the final notice before launch.</p>
+        </div>
+        <div className="a-dialog-foot">
+          <button type="button" className="a-chip" onClick={onClose}>Close</button>
+          <button type="button" className="a-chip a-chip-solid" onClick={onAgree}>I agree</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -694,6 +781,9 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
   const [played, setPlayed] = useState<Record<Mode, boolean>>({ login: true, signup: initialMode === "signup" });
   const [done, setDone] = useState<{ name: string; kind: Mode } | null>(null);
   const [pieces, setPieces] = useState<Piece[]>([]);
+  const [agreed, setAgreed] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const termsTrigger = useRef<HTMLElement | null>(null);
 
   const words = useMemo(buildWords, []);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -893,7 +983,19 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
         {skel && <AuthSkeleton mode={initialMode} leaving={loaded} />}
         <div className="flipper" ref={flipRef} style={{ height: heights[mode] || undefined }}>
           <LoginFace active={mode === "login"} played={played.login} onDone={onDone} onSwitch={switchMode} busy={busy} />
-          <SignupFace active={mode === "signup"} played={played.signup} onDone={onDone} onSwitch={switchMode} busy={busy} />
+          <SignupFace
+            active={mode === "signup"}
+            played={played.signup}
+            onDone={onDone}
+            onSwitch={switchMode}
+            busy={busy}
+            agreed={agreed}
+            setAgreed={setAgreed}
+            openTerms={(t) => {
+              termsTrigger.current = t;
+              setTermsOpen(true);
+            }}
+          />
         </div>
 
         {done && (
@@ -907,6 +1009,20 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
           </div>
         )}
       </div>
+
+      {termsOpen && (
+        <TermsDialog
+          onClose={() => {
+            setTermsOpen(false);
+            window.setTimeout(() => termsTrigger.current?.focus(), 0);
+          }}
+          onAgree={() => {
+            setAgreed(true);
+            setTermsOpen(false);
+            window.setTimeout(() => termsTrigger.current?.focus(), 0);
+          }}
+        />
+      )}
 
       {done && (
         <div className="confetti" aria-hidden="true">
