@@ -73,7 +73,7 @@ export default function Navbar() {
                   {currentUser.username}
                 </span>
                 <Link href="/submit" className="btn btn-primary btn-sm">
-                  + Submit a word
+                  + Add Slang
                 </Link>
                 <button className="btn btn-ghost btn-sm" onClick={logout}>
                   Log out
@@ -85,7 +85,7 @@ export default function Navbar() {
                   Log in
                 </Link>
                 <Link href="/submit" className="btn btn-primary btn-sm">
-                  + Submit a word
+                  + Add Slang
                 </Link>
               </>
             )}
@@ -108,13 +108,13 @@ export default function Navbar() {
           <div className="sheet-actions">
             {currentUser ? (
               <>
-                <Link href="/submit" className="btn btn-primary btn-sm">+ Submit a word</Link>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
                 <button className="btn btn-ghost btn-sm" onClick={logout}>Log out</button>
               </>
             ) : (
               <>
                 <Link href={loginHref} className="btn btn-ghost btn-sm">Log in</Link>
-                <Link href="/submit" className="btn btn-primary btn-sm">+ Submit a word</Link>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
               </>
             )}
           </div>

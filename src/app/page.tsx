@@ -50,7 +50,7 @@ export default function HomePage() {
                 Browse all words
               </Link>
               <Link href="/submit" className="btn btn-line">
-                Submit a word
+                Add Slang
               </Link>
             </div>
             <div className="hero-stats">
@@ -145,7 +145,7 @@ export default function HomePage() {
           <h2>Know a word we don&apos;t?</h2>
           <p>Submit it. Once an admin approves it, it&apos;s in the archive for everyone to look up.</p>
           <Link href="/submit" className="btn btn-ink">
-            Submit a word
+            Add Slang
           </Link>
         </div>
       </section>

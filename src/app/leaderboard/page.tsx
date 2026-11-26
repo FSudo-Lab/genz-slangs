@@ -57,7 +57,7 @@ export default function LeaderboardPage() {
             <>
               <span>You aren&apos;t ranked yet. Get a word approved to join the board.</span>
               <Link href="/submit" className="btn btn-ink btn-sm">
-                Submit a word
+                Add Slang
               </Link>
             </>
           )}

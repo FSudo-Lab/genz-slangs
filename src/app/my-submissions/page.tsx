@@ -56,7 +56,7 @@ function Content() {
           <p className="lead">{count("approved") > 0 ? `${formatNumber(totalViews)} views across ${count("approved")} approved words.` : "Track every word you submit."}</p>
         </div>
         <Link href="/submit" className="btn btn-primary">
-          + Submit a word
+          + Add Slang
         </Link>
       </div>
 

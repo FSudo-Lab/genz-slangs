@@ -87,7 +87,6 @@ export default function SearchBox() {
           aria-autocomplete="list"
           autoComplete="off"
         />
-        {!q && <kbd>/</kbd>}
         <button className="btn btn-ink btn-sm" type="submit">
           Search
         </button>
