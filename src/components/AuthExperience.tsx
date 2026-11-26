@@ -64,26 +64,6 @@ function buildWords(): WordDef[] {
   });
 }
 
-const CONFETTI_COLORS = ["#ffe94a", "#ff7ac6", "#f6f3ff", "#38e1ff", "#15122e"];
-
-interface Piece { tx: number; ty: number; rot: number; c: string; w: number; h: number; d: number }
-
-function makeConfetti(): Piece[] {
-  return Array.from({ length: 46 }, () => {
-    const a = Math.random() * Math.PI * 2;
-    const dist = 160 + Math.random() * 320;
-    return {
-      tx: Math.cos(a) * dist,
-      ty: Math.sin(a) * dist - 80,
-      rot: (Math.random() - 0.5) * 900,
-      c: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-      w: 8 + Math.random() * 10,
-      h: 5 + Math.random() * 8,
-      d: Math.random() * 0.15,
-    };
-  });
-}
-
 /* ---------- kinetic heading ---------- */
 function Kinetic({ text, play }: { text: string; play: boolean }) {
   let i = 0;
@@ -304,22 +284,15 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [played, setPlayed] = useState<Record<Mode, boolean>>({ login: true, signup: initialMode === "signup" });
-  const [done, setDone] = useState<{ name: string; kind: Mode } | null>(null);
-  const [pieces, setPieces] = useState<Piece[]>([]);
-
   const words = useMemo(buildWords, []);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const spotRef = useRef<HTMLDivElement | null>(null);
   const wordRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const pointer = useRef({ x: -9999, y: -9999, inside: false });
-  const timers = useRef<number[]>([]);
 
-  // Redirect if already signed in (but not while the success animation plays).
   useEffect(() => {
-    if (currentUser && !done) router.replace(nextPath());
-  }, [currentUser, done, router]);
-
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+    if (currentUser) router.replace(nextPath());
+  }, [currentUser, router]);
 
   // One rAF loop: parallax + repel + highlight near words. Writes transforms only.
   useEffect(() => {
@@ -397,24 +370,22 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
   };
 
   const switchMode = (next: Mode) => {
-    if (done || next === mode) return;
+    if (next === mode) return;
     setMode(next);
     setPlayed((p) => ({ ...p, [next]: true }));
     window.history.replaceState(null, "", (next === "login" ? "/login" : "/signup") + window.location.search);
   };
 
-  const onDone = (name: string, kind: Mode) => {
-    setPieces(makeConfetti());
-    setDone({ name, kind });
-    timers.current.push(window.setTimeout(() => router.push(nextPath()), 2300));
+  const onDone = (_name: string, _kind: Mode) => {
+    router.push(nextPath());
   };
 
-  const busy = !!done;
+  const busy = false;
 
   return (
     <div
       ref={rootRef}
-      className={`auth ${done ? "burst" : ""}`}
+      className="auth"
       data-mode={mode}
       onPointerMove={onPointerMove}
       onPointerLeave={onPointerLeave}
@@ -471,38 +442,7 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
           <SignupFace active={mode === "signup"} played={played.signup} onDone={onDone} onSwitch={switchMode} busy={busy} />
         </div>
 
-        {done && (
-          <div className="done" role="status">
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <circle cx="50" cy="50" r="46" />
-              <path d="M30 52 L45 66 L71 36" />
-            </svg>
-            <h3>{done.kind === "signup" ? `You're in, ${done.name}.` : `Welcome back, ${done.name}.`}</h3>
-            <p>{nextPath() === "/submit" ? "Taking you back to your submission." : done.kind === "signup" ? "Taking you to the archive." : "Pulling up the archive."}</p>
-          </div>
-        )}
       </div>
-
-      {done && (
-        <div className="confetti" aria-hidden="true">
-          {pieces.map((p, i) => (
-            <i
-              key={i}
-              style={
-                {
-                  ["--tx" as string]: `${p.tx}px`,
-                  ["--ty" as string]: `${p.ty}px`,
-                  ["--rot" as string]: `${p.rot}deg`,
-                  ["--c" as string]: p.c,
-                  ["--w" as string]: `${p.w}px`,
-                  ["--h" as string]: `${p.h}px`,
-                  ["--d" as string]: `${p.d}s`,
-                } as CSSProperties
-              }
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }

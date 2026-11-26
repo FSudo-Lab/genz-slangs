@@ -16,6 +16,7 @@ export default function Navbar() {
     if (pathname.startsWith("/admin") || pathname.startsWith("/my-submissions")) router.replace("/");
   };
   const [open, setOpen] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
   const linksRef = useRef<HTMLElement | null>(null);
   const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
 
@@ -47,8 +48,13 @@ export default function Navbar() {
 
   useEffect(() => setOpen(false), [pathname]);
 
+  useEffect(() => {
+    const h = headerRef.current?.offsetHeight ?? 0;
+    document.documentElement.style.setProperty("--nav-open-h", open && h ? `${h + 12}px` : "");
+  }, [open]);
+
   return (
-    <header className="nav">
+    <header className="nav" ref={headerRef}>
       <div className="container">
         <div className="nav-pill">
           <Link href="/" className="brand">
@@ -97,6 +103,8 @@ export default function Navbar() {
             <span />
           </button>
         </div>
+
+        {open && <div className="nav-backdrop" onClick={() => setOpen(false)} />}
 
         <div className={`nav-sheet ${open ? "open" : ""}`}>
           {links.map((l) => (
