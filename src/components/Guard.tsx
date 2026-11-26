@@ -27,8 +27,8 @@ export default function Guard({ role, children }: { role?: Role; children: React
           <p className="gate-sub">Browsing is open to everyone. You only need an account when you submit a word. We&apos;ll bring you right back here.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <Link href={`/login?next=${next}`} className="btn btn-primary">Log in</Link>
-            <Link href={`/signup?next=${next}`} className="btn btn-line">Create an account</Link>
-            <Link href="/archive" className="btn btn-line">Keep browsing</Link>
+            <Link href={`/signup?next=${next}`} className="btn btn-ghost">Create an account</Link>
+            <Link href="/archive" className="btn btn-ghost">Keep browsing</Link>
           </div>
         </div>
       </div>
