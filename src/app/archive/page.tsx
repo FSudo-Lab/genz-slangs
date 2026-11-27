@@ -173,7 +173,7 @@ function ArchiveInner() {
       {results.length === 0 ? (
         <div className="empty">
           <img src="/magnifier.png" alt="" width={80} height={80} style={{ marginBottom: 8 }} />
-          <h2>No match{q ? ` for “${q}”` : ""}</h2>
+          <h2>No match{q ? ` for "${q}"` : ""}</h2>
           <p style={{ marginBottom: 20 }}>Try another spelling, or be the first to add it.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button className="btn btn-line" onClick={reset}>

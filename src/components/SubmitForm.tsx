@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
 import { CATEGORIES, type Result, type SubmitInput } from "@/lib/types";
@@ -62,20 +63,25 @@ export default function SubmitForm({
     }
   };
 
+  const confirmModal = confirming && typeof document !== "undefined"
+    ? createPortal(
+        <div className="modal-overlay" onClick={() => setConfirming(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <h3>Submit for review?</h3>
+            <p>Your word will be checked by an admin before it goes live. Make sure everything looks good.</p>
+            <div className="modal-actions">
+              <button className="btn btn-ink" onClick={handleConfirm}>Yes, submit</button>
+              <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )
+    : null;
+
   return (
     <>
-    {confirming && (
-      <div className="modal-overlay" onClick={() => setConfirming(false)}>
-        <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-          <h3>Submit for review?</h3>
-          <p>Your word will be checked by an admin before it goes live. Make sure everything looks good.</p>
-          <div className="modal-actions">
-            <button className="btn btn-ink" onClick={handleConfirm}>Yes, submit</button>
-            <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
-          </div>
-        </div>
-      </div>
-    )}
+    {confirmModal}
     <form className="form" onSubmit={handleSubmit} noValidate>
       {error && (
         <div className="form-error" key={errKey} role="alert">

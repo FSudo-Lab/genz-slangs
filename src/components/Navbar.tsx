@@ -3,6 +3,7 @@
 import Logo from "@/components/Logo";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "@/lib/store";
 
@@ -11,11 +12,13 @@ export default function Navbar() {
   const router = useRouter();
   const { currentUser, logout: storeLogout, pending } = useStore();
   // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
-  const logout = () => {
+  const confirmLogout = () => {
+    setLogoutConfirm(false);
     storeLogout();
     if (pathname.startsWith("/admin") || pathname.startsWith("/my-submissions")) router.replace("/");
   };
   const [open, setOpen] = useState(false);
+  const [logoutConfirm, setLogoutConfirm] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const linksRef = useRef<HTMLElement | null>(null);
   const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
@@ -81,7 +84,7 @@ export default function Navbar() {
                 <Link href="/submit" className="btn btn-primary btn-sm">
                   + Add Slang
                 </Link>
-                <button className="btn btn-ghost btn-sm" onClick={logout}>
+                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>
                   Log out
                 </button>
               </>
@@ -104,6 +107,20 @@ export default function Navbar() {
           </button>
         </div>
 
+        {logoutConfirm && typeof document !== "undefined" && createPortal(
+          <div className="modal-overlay" onClick={() => setLogoutConfirm(false)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <h3>Log out?</h3>
+              <p>You'll need to log back in to submit slang.</p>
+              <div className="modal-actions">
+                <button className="btn btn-ink" onClick={confirmLogout}>Yes, log out</button>
+                <button className="btn btn-ghost" onClick={() => setLogoutConfirm(false)}>Stay</button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
         {open && <div className="nav-backdrop" onClick={() => setOpen(false)} />}
 
         <div className={`nav-sheet ${open ? "open" : ""}`}>
@@ -117,7 +134,7 @@ export default function Navbar() {
             {currentUser ? (
               <>
                 <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
-                <button className="btn btn-ghost btn-sm" onClick={logout}>Log out</button>
+                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>Log out</button>
               </>
             ) : (
               <>
