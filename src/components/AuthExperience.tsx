@@ -87,6 +87,7 @@ function nextPath(): string {
   return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/login") && !n.startsWith("/signup") ? n : "/archive";
 }
 
+<<<<<<< HEAD
 /* ---------- validation ---------- */
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
 const USERNAME_RE = /^[A-Za-z0-9._]+$/;
@@ -173,6 +174,107 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 /* ---------- magnetic submit button ---------- */
+=======
+/* ---------- validation (client side; the API must enforce the same rules later) ---------- */
+const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const USERNAME_RE = /^[A-Za-z0-9._]+$/;
+/** Simulated network time. Replace the timeout with the real API call once the backend exists. */
+const AUTH_LATENCY = 750;
+
+const PASSWORD_RULES = [
+  { label: "8 or more characters", test: (p: string) => p.length >= 8 },
+  { label: "a lowercase letter", test: (p: string) => /[a-z]/.test(p) },
+  { label: "an uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
+  { label: "a number", test: (p: string) => /\d/.test(p) },
+  { label: "a symbol (like ! @ # $)", test: (p: string) => /[^A-Za-z0-9\s]/.test(p) },
+];
+
+/** level: 0 empty, 1 weak, 2 medium, 3 strong. A password is accepted only when every rule passes. */
+function checkPassword(pw: string) {
+  const missing = PASSWORD_RULES.filter((r) => !r.test(pw)).map((r) => r.label);
+  const met = PASSWORD_RULES.length - missing.length;
+  const level = !pw ? 0 : met <= 2 ? 1 : met <= 4 ? 2 : 3;
+  return { missing, level, ok: missing.length === 0 };
+}
+
+function listJoin(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+const STRENGTH_LABEL = ["", "Weak", "Medium", "Strong"];
+
+/* ---------- password input: the eye only appears once something is typed ---------- */
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+      {off && <path d="M4 20 20 4" />}
+    </svg>
+  );
+}
+
+function PasswordInput({
+  id, value, onChange, autoComplete, placeholder = "Your password", invalid, describedBy,
+}: {
+  id: string; value: string; onChange: (v: string) => void; autoComplete: string; placeholder?: string; invalid?: boolean; describedBy?: string;
+}) {
+  const [show, setShow] = useState(false);
+  const [caps, setCaps] = useState(false);
+  const hasText = value.length > 0;
+  const checkCaps = (e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState("CapsLock"));
+  return (
+    <>
+      <div className={`a-input ${hasText ? "has-text" : ""}`}>
+        <input
+          id={id}
+          type={show && hasText ? "text" : "password"}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value);
+            if (!e.target.value) setShow(false);
+          }}
+          onKeyDown={checkCaps}
+          onKeyUp={checkCaps}
+          onBlur={() => setCaps(false)}
+          placeholder={placeholder}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+        />
+        <button
+          type="button"
+          className="toggle"
+          onClick={() => setShow((v) => !v)}
+          aria-label={show ? "Hide password" : "Show password"}
+          aria-pressed={show}
+          tabIndex={hasText ? 0 : -1}
+          aria-hidden={!hasText}
+        >
+          <EyeIcon off={show} />
+        </button>
+      </div>
+      {caps && (
+        <p className="caps-note" role="status">
+          Caps Lock is on
+        </p>
+      )}
+    </>
+  );
+}
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  return message ? (
+    <p className="field-error" id={id} role="alert">
+      {message}
+    </p>
+  ) : null;
+}
+
+/* ---------- magnetic submit button (with a loading state) ---------- */
+>>>>>>> development
 function MagneticButton({ children, disabled, loading, loadingText }: { children: React.ReactNode; disabled?: boolean; loading?: boolean; loadingText?: string }) {
   const ref = useRef<HTMLButtonElement | null>(null);
   const raf = useRef(0);
@@ -195,7 +297,18 @@ function MagneticButton({ children, disabled, loading, loadingText }: { children
   useEffect(() => () => cancelAnimationFrame(raf.current), []);
   return (
     <button ref={ref} className={`a-submit ${loading ? "loading" : ""}`} type="submit" disabled={disabled || loading} aria-busy={loading || undefined} onPointerMove={move} onPointerLeave={leave}>
+<<<<<<< HEAD
       {loading ? (<><span className="spin" aria-hidden="true" />{loadingText}</>) : children}
+=======
+      {loading ? (
+        <>
+          <span className="spin" aria-hidden="true" />
+          {loadingText}
+        </>
+      ) : (
+        children
+      )}
+>>>>>>> development
     </button>
   );
 }
@@ -209,12 +322,15 @@ interface FaceProps {
   busy: boolean;
 }
 
+<<<<<<< HEAD
 interface TermsProps {
   agreed: boolean;
   setAgreed: (v: boolean) => void;
   openTerms: (trigger: HTMLElement | null) => void;
 }
 
+=======
+>>>>>>> development
 type LoginView = "login" | "forgot" | "sent";
 
 function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
@@ -230,8 +346,18 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
   const locked = busy || pending;
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
+<<<<<<< HEAD
   useEffect(() => {
     if (!active) { setView("login"); setFieldErr({}); setError(null); }
+=======
+  // Leaving this face resets it to the plain log in form.
+  useEffect(() => {
+    if (!active) {
+      setView("login");
+      setFieldErr({});
+      setError(null);
+    }
+>>>>>>> development
   }, [active]);
 
   const later = (fn: () => void) => {
@@ -259,6 +385,7 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
       document.getElementById(errs.email ? "l-email" : "l-password")?.focus();
       return;
     }
+<<<<<<< HEAD
     setError(null);
     later(() => {
       const res = login(email, password);
@@ -271,6 +398,41 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
       const u = users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
       onDone(u?.username ?? "friend", "login");
     });
+=======
+    setError(null);
+    later(() => {
+      const res = login(email, password);
+      setPending(false);
+      if (!res.ok) {
+        setError("Incorrect email or password.");
+        setErrKey((k) => k + 1);
+        return;
+      }
+      const u = users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+      onDone(u?.username ?? "friend", "login");
+    });
+  };
+
+  const submitForgot = (e: FormEvent) => {
+    e.preventDefault();
+    if (locked || !checkEmail("l-forgot-email")) return;
+    later(() => {
+      setPending(false);
+      setView("sent");
+    });
+  };
+
+  const fill = (mail: string) => {
+    setEmail(mail);
+    setPassword("demo1234");
+    setError(null);
+    setFieldErr({});
+  };
+  const back = () => {
+    setView("login");
+    setFieldErr({});
+    setError(null);
+>>>>>>> development
   };
 
   const submitForgot = (e: FormEvent) => {
@@ -292,14 +454,36 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
           <p className="sub in-up" style={{ ["--i" as string]: 0 } as CSSProperties}>Log in to submit slang and see where your words stand.</p>
           <form className="a-form" onSubmit={submit} noValidate aria-busy={pending || undefined}>
             <fieldset className="a-set" disabled={locked}>
+<<<<<<< HEAD
               {error && <div className="a-error" key={errKey} role="alert">{error}</div>}
+=======
+              {error && (
+                <div className="a-error" key={errKey} role="alert">
+                  {error}
+                </div>
+              )}
+>>>>>>> development
               <div className={`a-field in-up ${fieldErr.email ? "invalid" : ""}`} style={{ ["--i" as string]: 1 } as CSSProperties}>
                 <label htmlFor="l-email">Email</label>
                 <div className="a-input">
                   <input
+<<<<<<< HEAD
                     id="l-email" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                     value={email}
                     onChange={(e) => { setEmail(e.target.value); if (fieldErr.email) setFieldErr((f) => ({ ...f, email: undefined })); }}
+=======
+                    id="l-email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErr.email) setFieldErr((f) => ({ ...f, email: undefined }));
+                    }}
+>>>>>>> development
                     placeholder="you@email.com"
                     aria-invalid={fieldErr.email ? true : undefined}
                     aria-describedby={fieldErr.email ? "l-email-err" : undefined}
@@ -308,11 +492,27 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
                 <FieldError id="l-email-err" message={fieldErr.email} />
               </div>
               <div className={`a-field in-up ${fieldErr.password ? "invalid" : ""}`} style={{ ["--i" as string]: 2 } as CSSProperties}>
+<<<<<<< HEAD
                 <label htmlFor="l-password">Password</label>
                 <PasswordInput
                   id="l-password"
                   value={password}
                   onChange={(v) => { setPassword(v); if (fieldErr.password) setFieldErr((f) => ({ ...f, password: undefined })); }}
+=======
+                <div className="a-label-row">
+                  <label htmlFor="l-password">Password</label>
+                  <button type="button" className="a-link" onClick={() => { setView("forgot"); setFieldErr({}); setError(null); }}>
+                    Forgot password?
+                  </button>
+                </div>
+                <PasswordInput
+                  id="l-password"
+                  value={password}
+                  onChange={(v) => {
+                    setPassword(v);
+                    if (fieldErr.password) setFieldErr((f) => ({ ...f, password: undefined }));
+                  }}
+>>>>>>> development
                   autoComplete="current-password"
                   invalid={!!fieldErr.password}
                   describedBy={fieldErr.password ? "l-password-err" : undefined}
@@ -324,6 +524,7 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
               </div>
             </fieldset>
           </form>
+<<<<<<< HEAD
           <div className="a-foot in-up" style={{ ["--i" as string]: 4 } as CSSProperties}>
             <button type="button" className="a-link" onClick={() => { setView("forgot"); setFieldErr({}); setError(null); }} disabled={locked}>
               Forgot password?
@@ -339,6 +540,18 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
               <button type="button" className="a-chip" onClick={() => fill("admin@genzarchives.test")} disabled={locked}>Fill as admin</button>
             </div>
           </div>
+=======
+          <div className="a-demo in-up" style={{ ["--i" as string]: 4 } as CSSProperties}>
+            Trying the demo? Password is demo1234.
+            <div className="a-demo-row">
+              <button type="button" className="a-chip" onClick={() => fill("kyla@genzarchives.test")} disabled={locked}>Fill as user</button>
+              <button type="button" className="a-chip" onClick={() => fill("admin@genzarchives.test")} disabled={locked}>Fill as admin</button>
+            </div>
+          </div>
+          <p className="a-note in-up" style={{ ["--i" as string]: 5 } as CSSProperties}>
+            New here? <button type="button" onClick={() => onSwitch("signup")}>Create an account</button>
+          </p>
+>>>>>>> development
         </>
       )}
 
@@ -352,9 +565,23 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
                 <label htmlFor="l-forgot-email">Email</label>
                 <div className="a-input">
                   <input
+<<<<<<< HEAD
                     id="l-forgot-email" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                     value={email}
                     onChange={(e) => { setEmail(e.target.value); if (fieldErr.email) setFieldErr((f) => ({ ...f, email: undefined })); }}
+=======
+                    id="l-forgot-email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErr.email) setFieldErr((f) => ({ ...f, email: undefined }));
+                    }}
+>>>>>>> development
                     placeholder="you@email.com"
                     aria-invalid={fieldErr.email ? true : undefined}
                     aria-describedby={fieldErr.email ? "l-forgot-err" : undefined}
@@ -365,7 +592,13 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
               <MagneticButton disabled={busy} loading={pending} loadingText="Sending…">Send reset link</MagneticButton>
             </fieldset>
           </form>
+<<<<<<< HEAD
           <p className="a-note"><button type="button" onClick={back}>Back to log in</button></p>
+=======
+          <p className="a-note">
+            <button type="button" onClick={back}>Back to log in</button>
+          </p>
+>>>>>>> development
         </>
       )}
 
@@ -375,7 +608,13 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
           <p className="sub" role="status">
             If an account exists for <b>{email.trim()}</b>, a reset link is on its way. This demo does not send real emails.
           </p>
+<<<<<<< HEAD
           <p className="a-note"><button type="button" onClick={back}>Back to log in</button></p>
+=======
+          <p className="a-note">
+            <button type="button" onClick={back}>Back to log in</button>
+          </p>
+>>>>>>> development
         </>
       )}
     </div>
@@ -389,7 +628,11 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [touchedConfirm, setTouchedConfirm] = useState(false);
+<<<<<<< HEAD
   type Errs = { username?: string; email?: string; password?: string; confirm?: string; terms?: string };
+=======
+  type Errs = { username?: string; email?: string; password?: string; confirm?: string };
+>>>>>>> development
   const [fieldErr, setFieldErr] = useState<Errs>({});
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
@@ -399,7 +642,14 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
   const locked = busy || pending;
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+<<<<<<< HEAD
   const clear = (k: keyof Errs) => { if (fieldErr[k]) setFieldErr((f) => ({ ...f, [k]: undefined })); };
+=======
+  const clear = (k: keyof Errs) => {
+    if (fieldErr[k]) setFieldErr((f) => ({ ...f, [k]: undefined }));
+  };
+  // Live match feedback for the confirm field: only after the user has left it once (or tried to submit).
+>>>>>>> development
   const mismatch = confirm.length > 0 && confirm !== password;
   const confirmError = fieldErr.confirm ?? (mismatch && touchedConfirm ? "Passwords do not match." : undefined);
   const confirmOk = confirm.length > 0 && !mismatch && pw.ok;
@@ -418,11 +668,22 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
     else if (!pw.ok) errs.password = `Password needs ${listJoin(pw.missing)}.`;
     if (!confirm) errs.confirm = "Confirm your password.";
     else if (confirm !== password) errs.confirm = "Passwords do not match.";
+<<<<<<< HEAD
     if (!agreed) errs.terms = "Agree to the Terms and Privacy Notice to create an account.";
     setFieldErr(errs);
     setTouchedConfirm(true);
     const first = errs.username ? "s-username" : errs.email ? "s-email" : errs.password ? "s-password" : errs.confirm ? "s-confirm" : errs.terms ? "s-terms" : null;
     if (first) { setError(null); document.getElementById(first)?.focus(); return; }
+=======
+    setFieldErr(errs);
+    setTouchedConfirm(true);
+    const first = errs.username ? "s-username" : errs.email ? "s-email" : errs.password ? "s-password" : errs.confirm ? "s-confirm" : null;
+    if (first) {
+      setError(null);
+      document.getElementById(first)?.focus();
+      return;
+    }
+>>>>>>> development
     setError(null);
     setPending(true);
     timer.current = window.setTimeout(() => {
@@ -444,14 +705,36 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
       <p className="sub">Free account. Every word you submit is checked by an admin before it goes live.</p>
       <form className="a-form" onSubmit={submit} noValidate aria-busy={pending || undefined}>
         <fieldset className="a-set" disabled={locked}>
+<<<<<<< HEAD
           {error && <div className="a-error" key={errKey} role="alert">{error}</div>}
+=======
+          {error && (
+            <div className="a-error" key={errKey} role="alert">
+              {error}
+            </div>
+          )}
+>>>>>>> development
           <div className={`a-field ${fieldErr.username ? "invalid" : ""}`}>
             <label htmlFor="s-username">Username</label>
             <div className="a-input">
               <input
+<<<<<<< HEAD
                 id="s-username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 value={username} maxLength={24}
                 onChange={(e) => { setUsername(e.target.value); clear("username"); }}
+=======
+                id="s-username"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={username}
+                maxLength={24}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  clear("username");
+                }}
+>>>>>>> development
                 placeholder="Your username"
                 aria-invalid={fieldErr.username ? true : undefined}
                 aria-describedby={fieldErr.username ? "s-username-err" : undefined}
@@ -463,9 +746,23 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
             <label htmlFor="s-email">Email</label>
             <div className="a-input">
               <input
+<<<<<<< HEAD
                 id="s-email" type="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 value={email}
                 onChange={(e) => { setEmail(e.target.value); clear("email"); }}
+=======
+                id="s-email"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clear("email");
+                }}
+>>>>>>> development
                 placeholder="you@email.com"
                 aria-invalid={fieldErr.email ? true : undefined}
                 aria-describedby={fieldErr.email ? "s-email-err" : undefined}
@@ -478,6 +775,7 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
             <PasswordInput
               id="s-password"
               value={password}
+<<<<<<< HEAD
               onChange={(v) => { setPassword(v); clear("password"); }}
               autoComplete="new-password"
               invalid={!!fieldErr.password}
@@ -492,6 +790,31 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
               </div>
             )}
             <FieldError id="s-password-err" message={password ? undefined : fieldErr.password} />
+=======
+              onChange={(v) => {
+                setPassword(v);
+                clear("password");
+              }}
+              autoComplete="new-password"
+              invalid={!!fieldErr.password}
+              describedBy="s-password-note"
+            />
+            <div className="strength" data-level={pw.level} aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </div>
+            <p className="strength-note" id="s-password-note" aria-live="polite">
+              {password ? (
+                <>
+                  <b className="lvl">{STRENGTH_LABEL[pw.level]}.</b> {pw.ok ? "Nice, that meets every requirement." : `Add ${listJoin(pw.missing)}.`}
+                </>
+              ) : (
+                "Use 8 or more characters with upper and lowercase letters, a number, and a symbol."
+              )}
+            </p>
+            <FieldError id="s-password-err" message={fieldErr.password} />
+>>>>>>> development
           </div>
           <div className={`a-field ${confirmError ? "invalid" : ""}`}>
             <label htmlFor="s-confirm">Confirm password</label>
@@ -499,7 +822,14 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
               <PasswordInput
                 id="s-confirm"
                 value={confirm}
+<<<<<<< HEAD
                 onChange={(v) => { setConfirm(v); clear("confirm"); }}
+=======
+                onChange={(v) => {
+                  setConfirm(v);
+                  clear("confirm");
+                }}
+>>>>>>> development
                 autoComplete="new-password"
                 placeholder="Re-enter your password"
                 invalid={!!confirmError}
@@ -510,6 +840,7 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
               {confirmError ? <FieldError id="s-confirm-err" message={confirmError} /> : confirmOk ? <p className="field-ok">Passwords match.</p> : null}
             </div>
           </div>
+<<<<<<< HEAD
           <div className={`a-field ${fieldErr.terms ? "invalid" : ""}`}>
             <div className="a-check">
               <input
@@ -530,6 +861,8 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
             </div>
             <FieldError id="s-terms-err" message={fieldErr.terms} />
           </div>
+=======
+>>>>>>> development
           <MagneticButton disabled={busy} loading={pending} loadingText="Creating account…">Create account</MagneticButton>
         </fieldset>
       </form>
@@ -629,14 +962,46 @@ function AuthSkeleton({ mode, leaving }: { mode: Mode; leaving: boolean }) {
   );
 }
 
+/* ---------- skeleton shown while the auth card loads ---------- */
+function AuthSkeleton({ mode, leaving }: { mode: Mode; leaving: boolean }) {
+  const fields = mode === "signup" ? 4 : 2;
+  return (
+    <div className={`a-skel ${leaving ? "leaving" : ""}`} role="status" aria-label="Loading">
+      <span className="sr-only">Loading…</span>
+      <div aria-hidden="true" className="a-skel-in">
+        <i className="sk sk-tabs" />
+        <i className="sk sk-title" />
+        <i className="sk sk-line" />
+        <i className="sk sk-line short" />
+        {Array.from({ length: fields }, (_, i) => (
+          <div key={i} className="sk-field">
+            <i className="sk sk-label" />
+            <i className="sk sk-input" />
+          </div>
+        ))}
+        <i className="sk sk-btn" />
+        <i className="sk sk-line short" />
+      </div>
+    </div>
+  );
+}
+
 /* ---------- the stage ---------- */
 export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
   const { currentUser, ready } = useStore();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
+<<<<<<< HEAD
   const [warm, setWarm] = useState(false);
   const [skel, setSkel] = useState(true);
   const loaded = ready && warm;
+=======
+  // Skeleton: shown until the store is ready, for at least a beat so it never just flashes.
+  const [warm, setWarm] = useState(false);
+  const [skel, setSkel] = useState(true);
+  const loaded = ready && warm;
+  // The card is only as tall as the face you are looking at (no empty space under the shorter one).
+>>>>>>> development
   const flipRef = useRef<HTMLDivElement | null>(null);
   const [heights, setHeights] = useState({ login: 0, signup: 0 });
   const [played, setPlayed] = useState<Record<Mode, boolean>>({ login: true, signup: initialMode === "signup" });
@@ -690,6 +1055,46 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
     return () => window.clearTimeout(t);
   }, [mode, loaded]);
 
+<<<<<<< HEAD
+=======
+  useEffect(() => {
+    const quick = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = window.setTimeout(() => setWarm(true), quick ? 0 : 650);
+    return () => window.clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    const t = window.setTimeout(() => setSkel(false), 450);
+    return () => window.clearTimeout(t);
+  }, [loaded]);
+
+  useIsoLayoutEffect(() => {
+    const root = flipRef.current;
+    if (!root) return;
+    const front = root.querySelector<HTMLElement>(".face-front");
+    const back = root.querySelector<HTMLElement>(".face-back");
+    const measure = () =>
+      setHeights((prev) => {
+        const n = { login: front?.offsetHeight ?? 0, signup: back?.offsetHeight ?? 0 };
+        return prev.login === n.login && prev.signup === n.signup ? prev : n;
+      });
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (front) ro.observe(front);
+    if (back) ro.observe(back);
+    return () => ro.disconnect();
+  }, []);
+
+  // Keyboard users (and desktop) land in the first field of the face they are on.
+  useEffect(() => {
+    if (!loaded || done) return;
+    if (!window.matchMedia("(pointer: fine)").matches) return;
+    const t = window.setTimeout(() => document.getElementById(mode === "login" ? "l-email" : "s-username")?.focus({ preventScroll: true }), 650);
+    return () => window.clearTimeout(t);
+  }, [mode, loaded, done]);
+
+  // One rAF loop: parallax + repel + highlight near words. Writes transforms only.
+>>>>>>> development
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const state = words.map(() => ({ ox: 0, oy: 0, vx: 0, vy: 0, near: false }));
