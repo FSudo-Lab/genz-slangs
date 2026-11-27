@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
 import { CATEGORIES, type Result, type SubmitInput } from "@/lib/types";
@@ -27,6 +28,7 @@ export default function SubmitForm({
   const [values, setValues] = useState<SubmitInput>(initial ?? EMPTY);
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => onChange?.(values), [values]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -44,8 +46,13 @@ export default function SubmitForm({
       ? { cls: "good", text: "Nobody has submitted this yet." }
       : { cls: "", text: "The word or phrase, as people write it." };
 
-  const handle = (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    setConfirming(true);
+  };
+
+  const handleConfirm = () => {
+    setConfirming(false);
     const res = onSubmit(values);
     if (!res.ok) {
       setError(res.error ?? "Something went wrong. Try again.");
@@ -56,8 +63,26 @@ export default function SubmitForm({
     }
   };
 
+  const confirmModal = confirming && typeof document !== "undefined"
+    ? createPortal(
+        <div className="modal-overlay" onClick={() => setConfirming(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <h3>Submit for review?</h3>
+            <p>Your word will be checked by an admin before it goes live. Make sure everything looks good.</p>
+            <div className="modal-actions">
+              <button className="btn btn-ink" onClick={handleConfirm}>Yes, submit</button>
+              <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )
+    : null;
+
   return (
-    <form className="form" onSubmit={handle} noValidate>
+    <>
+    {confirmModal}
+    <form className="form" onSubmit={handleSubmit} noValidate>
       {error && (
         <div className="form-error" key={errKey} role="alert">
           {error}
@@ -117,5 +142,6 @@ export default function SubmitForm({
         )}
       </div>
     </form>
+    </>
   );
 }

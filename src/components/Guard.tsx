@@ -22,14 +22,13 @@ export default function Guard({ role, children }: { role?: Role; children: React
   if (!currentUser)
     return (
       <div className="container section">
-        <div className="empty">
-          <span className="big">🔒</span>
-          <h2>Log in to submit</h2>
-          <p style={{ marginBottom: 22 }}>Browsing is open to everyone. You only need an account when you submit a word. We&apos;ll bring you right back here.</p>
+        <div className="gate-card">
+          <h2 className="gate-title">Log in to submit</h2>
+          <p className="gate-sub">Browsing is open to everyone. You only need an account when you submit a word. We&apos;ll bring you right back here.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <Link href={`/login?next=${next}`} className="btn btn-primary">Log in</Link>
-            <Link href={`/signup?next=${next}`} className="btn btn-line">Create an account</Link>
-            <Link href="/archive" className="btn btn-line">Keep browsing</Link>
+            <Link href={`/signup?next=${next}`} className="btn btn-ghost">Create an account</Link>
+            <Link href="/archive" className="btn btn-ghost">Keep browsing</Link>
           </div>
         </div>
       </div>

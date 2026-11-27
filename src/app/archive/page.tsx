@@ -16,15 +16,26 @@ const SORTS: { id: Sort; label: string }[] = [
   { id: "newest", label: "Newest" },
 ];
 
+const FILTER_KEY = "archive-filters";
+type FilterCache = { q: string; category: string; sort: Sort; letter: string | null };
+function saveFilters(s: FilterCache) { try { sessionStorage.setItem(FILTER_KEY, JSON.stringify(s)); } catch {} }
+function loadFilters(): FilterCache | null { try { return JSON.parse(sessionStorage.getItem(FILTER_KEY) ?? "null"); } catch { return null; } }
+
 function ArchiveInner() {
   const router = useRouter();
-  const { approved, currentUser } = useStore();
+  const { approved } = useStore();
   const params = useSearchParams();
-  const [q, setQ] = useState(params.get("q") ?? "");
-  const [category, setCategory] = useState("All");
-  const [sort, setSort] = useState<Sort>("az");
-  const [letter, setLetter] = useState<string | null>(null);
+  const urlQ = params.get("q") ?? "";
+  const saved = loadFilters();
+  const [q, setQ] = useState(urlQ || saved?.q || "");
+  const [category, setCategory] = useState(saved?.category ?? "All");
+  const [sort, setSort] = useState<Sort>(saved?.sort ?? "az");
+  const [letter, setLetter] = useState<string | null>(saved?.letter ?? null);
+  const [showCats, setShowCats] = useState(false);
+  const [showLetters, setShowLetters] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => { saveFilters({ q, category, sort, letter }); }, [q, category, sort, letter]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -65,6 +76,7 @@ function ArchiveInner() {
     setQ("");
     setCategory("All");
     setLetter(null);
+    try { sessionStorage.removeItem(FILTER_KEY); } catch {}
   };
   const surprise = () => {
     if (!approved.length) return;
@@ -104,25 +116,46 @@ function ArchiveInner() {
           </button>
         </div>
 
-        <div className="fchips" role="group" aria-label="Category">
-          <button className={`fchip ${category === "All" ? "on" : ""}`} onClick={() => setCategory("All")}>
-            All<small>{approved.length}</small>
+        <div className="tb-filter-row">
+          <button
+            className={`fchip ${category === "All" && !letter ? "on" : ""}`}
+            onClick={() => { setCategory("All"); setLetter(null); setShowCats(false); setShowLetters(false); }}
+          >
+            All <small>{approved.length}</small>
           </button>
-          {CATEGORIES.filter((c) => counts.get(c)).map((c) => (
-            <button key={c} className={`fchip ${category === c ? "on" : ""}`} onClick={() => setCategory(c)}>
-              {c}
-              <small>{counts.get(c)}</small>
-            </button>
-          ))}
+          <button
+            className={`fchip fchip-toggle ${showCats || category !== "All" ? "on" : ""}`}
+            onClick={() => { setShowCats((v) => !v); setShowLetters(false); }}
+          >
+            {category !== "All" ? category : "Category"} ▾
+          </button>
+          <button
+            className={`fchip fchip-toggle ${showLetters || letter ? "on" : ""}`}
+            onClick={() => { setShowLetters((v) => !v); setShowCats(false); }}
+          >
+            {letter ? `Letter: ${letter}` : "A–Z"} ▾
+          </button>
         </div>
 
-        <div className="letters" role="group" aria-label="Filter by letter">
-          {LETTERS.map((l) => (
-            <button key={l} className={`letter ${letter === l ? "on" : ""}`} disabled={!available.has(l)} onClick={() => setLetter(letter === l ? null : l)}>
-              {l}
-            </button>
-          ))}
-        </div>
+        {showCats && (
+          <div className="fchips tb-expand" role="group" aria-label="Category">
+            {CATEGORIES.filter((c) => counts.get(c)).map((c) => (
+              <button key={c} className={`fchip ${category === c ? "on" : ""}`} onClick={() => { setCategory(c); setShowCats(false); }}>
+                {c}<small>{counts.get(c)}</small>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {showLetters && (
+          <div className="letters tb-expand" role="group" aria-label="Filter by letter">
+            {LETTERS.map((l) => (
+              <button key={l} className={`letter ${letter === l ? "on" : ""}`} disabled={!available.has(l)} onClick={() => { setLetter(letter === l ? null : l); setShowLetters(false); }}>
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <p className="count-note">
@@ -139,15 +172,15 @@ function ArchiveInner() {
 
       {results.length === 0 ? (
         <div className="empty">
-          <span className="big">🔍</span>
-          <h2>No match{q ? ` for “${q}”` : ""}</h2>
+          <img src="/magnifier.png" alt="" width={80} height={80} style={{ marginBottom: 8 }} />
+          <h2>No match{q ? ` for "${q}"` : ""}</h2>
           <p style={{ marginBottom: 20 }}>Try another spelling, or be the first to add it.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button className="btn btn-line" onClick={reset}>
               Clear filters
             </button>
             <Link href="/submit" className="btn btn-primary">
-              Submit this word
+              Add Slang
             </Link>
           </div>
         </div>

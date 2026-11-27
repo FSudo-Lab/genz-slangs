@@ -19,17 +19,15 @@ function Highlight({ text, q }: { text: string; q?: string }) {
 export default function SlangCard({ slang, q }: { slang: Slang; q?: string }) {
   return (
     <Link href={`/word/${slang.slug}`} className="card slang-card">
-      <span className={`tag ${slang.category}`}>{slang.category}</span>
+      <div className="sc-head">
+        <span className={`tag ${slang.category}`}>{slang.category}</span>
+        <span className="views">👁 {formatNumber(slang.views)}</span>
+      </div>
       <h3>
         <Highlight text={slang.word} q={q} />
       </h3>
       <p>{slang.meaning}</p>
-      <div className="card-foot">
-        <span className="views">👁 {formatNumber(slang.views)}</span>
-        <span>
-          Open <span className="arrow">→</span>
-        </span>
-      </div>
+      {slang.example && <p className="slang-ex">"{slang.example}"</p>}
     </Link>
   );
 }
