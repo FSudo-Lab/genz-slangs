@@ -97,6 +97,8 @@ export default function WordPage() {
         </div>
       </div>
 
+      <div data-ad-zone="word:below-hero" style={{ height: 1 }} />
+
       <div className="detail-grid">
         <div style={{ display: "grid", gap: 20 }}>
           <div className="sticky-quote">
@@ -143,7 +145,7 @@ export default function WordPage() {
         </div>
       </div>
 
-      <div className="ad-wrap">
+      <div className="ad-wrap" data-ad-zone="word:below-details">
         <AdSlot zone="word:below-details" />
       </div>
 
@@ -159,6 +161,10 @@ export default function WordPage() {
           </div>
         </div>
       )}
+
+      <div className="ad-wrap" data-ad-zone="word:below-related">
+        <AdSlot zone="word:below-related" />
+      </div>
 
       {sorted.length > 2 && (
         <div className="neighbors">

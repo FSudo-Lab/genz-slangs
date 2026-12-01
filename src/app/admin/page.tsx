@@ -50,7 +50,6 @@ function Content() {
         <span className="summary-pill"><b>{pending.length}</b>waiting</span>
         <span className="summary-pill"><b>{approved.length}</b>approved</span>
         <span className="summary-pill"><b>{rejected.length}</b>rejected</span>
-        <a href="/admin/ads" className="btn btn-line btn-sm" style={{ marginLeft: "auto" }}>📢 Manage Ads</a>
       </div>
 
       <div className="filters" role="tablist">

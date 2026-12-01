@@ -83,6 +83,8 @@ export default function HomePage() {
         </section>
       </div>
 
+      <div data-ad-zone="home:hero-bottom" style={{ height: 1 }} />
+
       <section className="container section">
         <div className="section-head">
           <h2>Trending right now</h2>
@@ -97,7 +99,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="container ad-wrap">
+      <div className="container ad-wrap" data-ad-zone="home:after-trending">
         <AdSlot zone="home:after-trending" />
       </div>
 
@@ -121,7 +123,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="container ad-wrap">
+      <div className="container ad-wrap" data-ad-zone="home:after-steps">
         <AdSlot zone="home:after-steps" />
       </div>
 
@@ -149,7 +151,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="container ad-wrap">
+      <div className="container ad-wrap" data-ad-zone="home:above-cta">
         <AdSlot zone="home:above-cta" />
       </div>
 

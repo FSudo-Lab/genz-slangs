@@ -171,7 +171,7 @@ function ArchiveInner() {
         )}
       </p>
 
-      <div className="ad-wrap">
+      <div className="ad-wrap" data-ad-zone="archive:above-grid">
         <AdSlot zone="archive:above-grid" />
       </div>
 
@@ -196,6 +196,9 @@ function ArchiveInner() {
           ))}
         </div>
       )}
+      <div className="ad-wrap" data-ad-zone="archive:below-grid">
+        <AdSlot zone="archive:below-grid" />
+      </div>
     </div>
   );
 }
