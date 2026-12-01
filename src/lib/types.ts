@@ -65,3 +65,13 @@ export interface Result {
   ok: boolean;
   error?: string;
 }
+
+export type AdSize = "leaderboard" | "rectangle" | "banner";
+
+export interface Ad {
+  id: string;
+  name: string;
+  size: AdSize;
+  active: boolean;
+  createdAt: string;
+}

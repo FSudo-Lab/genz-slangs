@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 import { useStore } from "@/lib/store";
 import { formatNumber, timeAgo } from "@/lib/utils";
 
@@ -140,6 +141,10 @@ export default function WordPage() {
             </Link>
           )}
         </div>
+      </div>
+
+      <div className="ad-wrap">
+        <AdSlot zone="word:below-details" />
       </div>
 
       {related.length > 0 && (

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 import SlangCard from "@/components/SlangCard";
 import { useStore } from "@/lib/store";
 import { CATEGORIES } from "@/lib/types";
@@ -169,6 +170,10 @@ function ArchiveInner() {
           </button>
         )}
       </p>
+
+      <div className="ad-wrap">
+        <AdSlot zone="archive:above-grid" />
+      </div>
 
       {results.length === 0 ? (
         <div className="empty">
