@@ -28,17 +28,19 @@ interface PagePreviewProps {
   adPlacements: Record<string, string>;
   ads: Ad[];
   dragId: string | null;
+  reloadKey: number;
   onDrop: (zoneKey: string) => void;
+  onRemove: (zoneKey: string) => void;
 }
 
-function PagePreview({ page, wordSlug, adPlacements, ads, dragId, onDrop }: PagePreviewProps) {
+function PagePreview({ page, wordSlug, adPlacements, ads, dragId, reloadKey, onDrop, onRemove }: PagePreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [overlayZones, setOverlayZones] = useState<OverlayZone[]>([]);
   const [iframeNaturalHeight, setIframeNaturalHeight] = useState(1200);
   const [scale, setScale] = useState(0.5);
-  const [dragOver, setDragOver] = useState<string | null>(null);
-  const [measured, setMeasured] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [nearestZone, setNearestZone] = useState<OverlayZone | null>(null);
 
   const pageUrls: Record<PageId, string> = {
     home: "/",
@@ -47,7 +49,6 @@ function PagePreview({ page, wordSlug, adPlacements, ads, dragId, onDrop }: Page
   };
 
   const measure = useCallback(() => {
-    // Give Next.js time to hydrate before measuring
     setTimeout(() => {
       const iframe = iframeRef.current;
       const container = containerRef.current;
@@ -78,22 +79,61 @@ function PagePreview({ page, wordSlug, adPlacements, ads, dragId, onDrop }: Page
           });
         }
         setOverlayZones(result);
-        setMeasured(true);
       } catch {
-        /* cross-origin safety — shouldn't happen on same origin */
+        /* cross-origin safety */
       }
     }, 900);
   }, [page]);
 
-  // Re-measure when page changes
   useEffect(() => {
-    setMeasured(false);
     setOverlayZones([]);
-  }, [page]);
+  }, [page, reloadKey]);
+
+  const handleDragOver = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragOver(true);
+      if (!containerRef.current || overlayZones.length === 0) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const relY = e.clientY - rect.top;
+      let nearest: OverlayZone | null = null;
+      let minDist = Infinity;
+      for (const z of overlayZones) {
+        const dist = Math.abs(relY - (z.top + z.height / 2));
+        if (dist < minDist) { minDist = dist; nearest = z; }
+      }
+      setNearestZone(nearest);
+    },
+    [overlayZones],
+  );
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    if (!containerRef.current?.contains(e.relatedTarget as Node)) {
+      setIsDragOver(false);
+      setNearestZone(null);
+    }
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragOver(false);
+      if (nearestZone) onDrop(nearestZone.key);
+      setNearestZone(null);
+    },
+    [nearestZone, onDrop],
+  );
 
   return (
-    <div ref={containerRef} className="iframe-preview-wrap">
+    <div
+      ref={containerRef}
+      className={`iframe-preview-wrap${isDragOver && dragId ? " preview-dragover" : ""}`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <iframe
+        key={reloadKey}
         ref={iframeRef}
         src={pageUrls[page]}
         title={`${page} page preview`}
@@ -110,46 +150,36 @@ function PagePreview({ page, wordSlug, adPlacements, ads, dragId, onDrop }: Page
         onLoad={measure}
       />
 
-      {/* Overlay drop zones — positioned on top of the scaled iframe */}
-      <div
-        className="iframe-overlay"
-        style={{ height: iframeNaturalHeight * scale }}
-      >
-        {!measured && (
+      <div className="iframe-overlay" style={{ height: iframeNaturalHeight * scale }}>
+        {overlayZones.length === 0 && (
           <div className="iframe-loading">Loading preview…</div>
         )}
+
+        {/* Snap indicator while dragging */}
+        {isDragOver && dragId && nearestZone && (
+          <div className="snap-indicator" style={{ top: nearestZone.top + nearestZone.height / 2 }}>
+            <span className={`snap-indicator__label snap-label--${nearestZone.risk}`}>
+              {nearestZone.label}
+            </span>
+          </div>
+        )}
+
+        {/* Floating placed-ad badges */}
         {overlayZones.map((z) => {
           const placedId = adPlacements[z.key];
           const placedAd = placedId ? ads.find((a) => a.id === placedId) : null;
-          const isDragOver = dragOver === z.key;
+          if (!placedAd) return null;
           return (
             <div
               key={z.key}
-              className={`overlay-zone overlay-zone--${z.risk}${isDragOver ? " drag-over" : ""}${placedAd ? " has-ad" : ""}`}
-              style={{ top: z.top, minHeight: Math.max(z.height, 56) }}
-              onDragOver={(e) => { e.preventDefault(); setDragOver(z.key); }}
-              onDragLeave={() => setDragOver(null)}
-              onDrop={() => { setDragOver(null); onDrop(z.key); }}
+              className={`placed-badge${!placedAd.active ? " placed-badge--paused" : ""}`}
+              style={{ top: z.top + 4 }}
             >
-              <div className="overlay-zone__inner">
-                <div className="overlay-zone__meta">
-                  <span className={`wf-risk wf-risk--${z.risk}`}>{z.risk}</span>
-                  <span className="overlay-zone__label">{z.label}</span>
-                </div>
-                {placedAd ? (
-                  <div className={`overlay-placed${!placedAd.active ? " overlay-placed--paused" : ""}`}>
-                    <span>📌 {placedAd.name}</span>
-                    <span className="overlay-placed__size">{placedAd.size}</span>
-                    {!placedAd.active && <span className="wf-paused-badge">Paused</span>}
-                  </div>
-                ) : isDragOver && dragId ? (
-                  <div className="overlay-drop-hint active">Drop to place here</div>
-                ) : dragId ? (
-                  <div className="overlay-drop-hint">Drop here</div>
-                ) : (
-                  <div className="overlay-empty">No ad placed</div>
-                )}
-              </div>
+              <span>📌</span>
+              <span className="placed-badge__name">{placedAd.name}</span>
+              <span className="placed-badge__size">{placedAd.size}</span>
+              {!placedAd.active && <span className="placed-badge__paused">Paused</span>}
+              <button className="placed-badge__remove" onClick={() => onRemove(z.key)} title="Remove ad">✕</button>
             </div>
           );
         })}
@@ -160,7 +190,10 @@ function PagePreview({ page, wordSlug, adPlacements, ads, dragId, onDrop }: Page
 
 export default function AdminAdsPage() {
   const router = useRouter();
-  const { ready, currentUser, approved, ads, adPlacements, createAd, updateAd, toggleAd, deleteAd, placeAd, removeAdFromZone } = useStore();
+  const {
+    ready, currentUser, approved, ads, adPlacements,
+    createAd, updateAd, toggleAd, deleteAd, placeAd, removeAdFromZone,
+  } = useStore();
 
   const [page, setPage] = useState<PageId>("home");
   const [newName, setNewName] = useState("");
@@ -171,6 +204,8 @@ export default function AdminAdsPage() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dangerId, setDangerId] = useState<string | null>(null);
   const [dangerZone, setDangerZone] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (ready && (!currentUser || currentUser.role !== "admin")) router.replace("/admin");
@@ -179,8 +214,12 @@ export default function AdminAdsPage() {
   if (!ready) return <div className="loading"><div className="spinner" /></div>;
   if (!currentUser || currentUser.role !== "admin") return null;
 
-  // Pick the first approved word for the word page preview
   const wordSlug = approved[0]?.slug ?? "";
+
+  const pushToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3800);
+  };
 
   const handleCreate = () => {
     if (!newName.trim()) return;
@@ -212,11 +251,23 @@ export default function AdminAdsPage() {
       return;
     }
     placeAd(zoneKey, dragId);
+    setReloadKey((k) => k + 1);
     setDragId(null);
+    if (zone?.risk === "caution") {
+      pushToast(`⚠️ "${zone.label}" is near important content — double-check it looks good.`);
+    }
+  };
+
+  const handleRemove = (zoneKey: string) => {
+    removeAdFromZone(zoneKey);
+    setReloadKey((k) => k + 1);
   };
 
   const confirmDanger = () => {
-    if (dangerId && dangerZone) placeAd(dangerZone, dangerId);
+    if (dangerId && dangerZone) {
+      placeAd(dangerZone, dangerId);
+      setReloadKey((k) => k + 1);
+    }
     setDangerId(null);
     setDangerZone(null);
     setDragId(null);
@@ -227,7 +278,7 @@ export default function AdminAdsPage() {
       <div className="am-header">
         <div>
           <h1 className="page-title" style={{ marginBottom: 4 }}>Ad Manager</h1>
-          <p className="lead">Drag an ad from the library onto a highlighted zone in the page preview.</p>
+          <p className="lead">Drag an ad from the library and drop it anywhere on the page preview.</p>
         </div>
       </div>
 
@@ -308,7 +359,6 @@ export default function AdminAdsPage() {
             ))}
           </ul>
 
-          {/* Zone list for remove actions */}
           {Object.keys(adPlacements).length > 0 && (
             <div style={{ marginTop: 24 }}>
               <h3 className="am-section-title" style={{ fontSize: "0.9rem" }}>Placed ads</h3>
@@ -325,7 +375,7 @@ export default function AdminAdsPage() {
                           <span className="ad-card__meta">{ad.name}</span>
                         </div>
                       </div>
-                      <button className="am-btn-icon am-btn-icon--danger" title="Remove" onClick={() => removeAdFromZone(zoneKey)}>✕</button>
+                      <button className="am-btn-icon am-btn-icon--danger" title="Remove" onClick={() => handleRemove(zoneKey)}>✕</button>
                     </li>
                   );
                 })}
@@ -350,7 +400,9 @@ export default function AdminAdsPage() {
             adPlacements={adPlacements}
             ads={ads}
             dragId={dragId}
+            reloadKey={reloadKey}
             onDrop={handleDrop}
+            onRemove={handleRemove}
           />
         </div>
       </div>
@@ -368,6 +420,11 @@ export default function AdminAdsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Caution toast */}
+      {toast && (
+        <div className="am-toast">{toast}</div>
       )}
     </div>
   );

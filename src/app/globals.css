@@ -572,41 +572,51 @@ main { padding-top: 104px; min-height: 80vh; }
   font-size: 0.9rem; color: var(--muted-ink); font-style: italic;
 }
 
-/* Overlay drop zones */
-.overlay-zone {
+/* Free-drop preview — drag anywhere, snap to nearest zone */
+.preview-dragover { outline: 3px dashed var(--blue); background: rgba(42, 43, 240, 0.04); }
+
+/* Snap indicator line */
+.snap-indicator {
   position: absolute; left: 0; right: 0;
-  pointer-events: all;
-  display: flex; align-items: stretch;
-  transition: background 0.15s;
+  height: 3px; background: var(--blue);
+  pointer-events: none;
+  transform: translateY(-50%);
+  box-shadow: 0 0 0 1px var(--paper);
 }
-.overlay-zone--safe    { background: rgba(182, 242, 107, 0.22); border-left: 4px solid #57c417; }
-.overlay-zone--caution { background: rgba(255, 233, 74,  0.22); border-left: 4px solid #d4a000; }
-.overlay-zone--danger  { background: rgba(255, 100, 100, 0.22); border-left: 4px solid #d42020; }
-.overlay-zone.drag-over { outline: 3px dashed var(--blue); background: rgba(42, 43, 240, 0.18); }
-.overlay-zone.has-ad { background: rgba(42, 43, 240, 0.1); }
-
-.overlay-zone__inner {
-  flex: 1; display: flex; align-items: center; gap: 10px; padding: 6px 12px; flex-wrap: wrap;
+.snap-indicator__label {
+  position: absolute; left: 10px; top: -13px;
+  font-size: 0.72rem; font-weight: 700; padding: 2px 8px;
+  border: 2px solid var(--ink); border-radius: 999px;
+  background: var(--paper); color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  white-space: nowrap; pointer-events: none;
 }
-.overlay-zone__meta { display: flex; align-items: center; gap: 6px; }
-.overlay-zone__label { font-size: 0.78rem; font-weight: 700; color: var(--ink); }
+.snap-label--safe    { border-color: #57c417; }
+.snap-label--caution { border-color: #d4a000; }
+.snap-label--danger  { border-color: #d42020; color: #9a0a0a; }
 
-.overlay-placed {
-  display: flex; align-items: center; gap: 8px;
-  padding: 4px 10px; border: 2px solid var(--ink); border-radius: 999px;
+/* Floating placed-ad badges on the preview */
+.placed-badge {
+  position: absolute; left: 10px;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border: 2px solid var(--ink); border-radius: 999px;
   background: var(--paper); box-shadow: 2px 2px 0 var(--ink);
-  font-size: 0.78rem; font-weight: 700;
+  font-size: 0.74rem; font-weight: 700; color: var(--ink);
+  pointer-events: all; z-index: 2;
 }
-.overlay-placed--paused { opacity: 0.6; }
-.overlay-placed__size { font-weight: 400; color: var(--muted-ink); font-size: 0.72rem; }
-
-.overlay-drop-hint {
-  font-size: 0.75rem; color: var(--muted-ink); font-style: italic;
+.placed-badge--paused { opacity: 0.6; }
+.placed-badge__name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.placed-badge__size { font-weight: 400; color: var(--muted-ink); font-size: 0.68rem; }
+.placed-badge__paused {
+  font-size: 0.65rem; padding: 1px 6px; border-radius: 999px;
+  background: var(--lav); color: var(--ink); font-weight: 700;
 }
-.overlay-drop-hint.active {
-  color: var(--blue); font-style: normal; font-weight: 700;
+.placed-badge__remove {
+  margin-left: 2px; font-size: 0.72rem; line-height: 1;
+  opacity: 0.55; transition: opacity 0.1s;
 }
-.overlay-empty { font-size: 0.72rem; color: var(--muted-ink); font-style: italic; }
+.placed-badge__remove:hover { opacity: 1; }
 
 /* Risk badges (shared with old wireframe, kept) */
 .wf-risk {
@@ -634,6 +644,20 @@ main { padding-top: 104px; min-height: 80vh; }
 .am-modal h2 { font-size: 1.3rem; }
 .am-modal p { font-size: 0.92rem; color: var(--muted-ink); line-height: 1.5; }
 .am-modal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Caution toast */
+.am-toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--ink); color: var(--paper);
+  font-size: 0.88rem; font-weight: 600; padding: 10px 20px;
+  border-radius: 999px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  z-index: 998; white-space: nowrap; max-width: 90vw;
+  animation: toast-in 0.25s var(--snap) forwards;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(12px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
 
 /* leaderboard: full-width strip */
 .ad-slot--leaderboard { max-width: var(--ad-w, 728px); min-height: 90px; }
