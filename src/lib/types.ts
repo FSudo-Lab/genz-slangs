@@ -72,6 +72,13 @@ export interface Ad {
   id: string;
   name: string;
   size: AdSize;
+  customW?: number;
+  customH?: number;
   active: boolean;
   createdAt: string;
+}
+
+export interface PlacementMedia {
+  mediaUrl: string;
+  mediaType: "image" | "video";
 }

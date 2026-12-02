@@ -83,7 +83,9 @@ export default function HomePage() {
         </section>
       </div>
 
-      <div data-ad-zone="home:hero-bottom" style={{ height: 1 }} />
+      <div className="ad-wrap" data-ad-zone="home:hero-bottom">
+        <AdSlot zone="home:hero-bottom" />
+      </div>
 
       <section className="container section">
         <div className="section-head">

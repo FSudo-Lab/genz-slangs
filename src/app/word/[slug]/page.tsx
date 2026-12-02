@@ -97,7 +97,9 @@ export default function WordPage() {
         </div>
       </div>
 
-      <div data-ad-zone="word:below-hero" style={{ height: 1 }} />
+      <div className="ad-wrap" data-ad-zone="word:below-hero">
+        <AdSlot zone="word:below-hero" />
+      </div>
 
       <div className="detail-grid">
         <div style={{ display: "grid", gap: 20 }}>

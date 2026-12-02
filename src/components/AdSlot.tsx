@@ -15,25 +15,47 @@ interface AdSlotProps {
 }
 
 export default function AdSlot({ zone }: AdSlotProps) {
-  const { getZoneAd } = useStore();
+  const { getZoneAd, getZoneMedia } = useStore();
   const ad = getZoneAd(zone);
   if (!ad) return null;
 
-  const { w, h, label } = SIZE_DIMS[ad.size];
+  const preset = SIZE_DIMS[ad.size];
+  const w = ad.customW ?? preset.w;
+  const h = ad.customH ?? preset.h;
+  const label = `${w} × ${h}`;
+  const media = getZoneMedia(zone);
 
   return (
     <div
-      className={`ad-slot ad-slot--${ad.size}`}
+      className={`ad-slot ad-slot--${ad.size}${media ? " ad-slot--has-media" : ""}`}
       style={{ "--ad-w": `${w}px`, "--ad-h": `${h}px` } as CSSProperties}
       aria-label="Advertisement"
       role="complementary"
     >
-      <span className="ad-slot__label">Ad</span>
-      <p className="ad-slot__cta">Put Your Ad Here</p>
-      <a href="mailto:ads@genzarchives.com" className="ad-slot__email" aria-label="Contact us about advertising">
-        ads@genzarchives.com
-      </a>
-      <span className="ad-slot__size">{label}</span>
+      {media ? (
+        media.mediaType === "video" ? (
+          <video
+            src={media.mediaUrl}
+            autoPlay muted loop playsInline
+            style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+          />
+        ) : (
+          <img
+            src={media.mediaUrl}
+            alt="Advertisement"
+            style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+          />
+        )
+      ) : (
+        <>
+          <span className="ad-slot__label">Ad</span>
+          <p className="ad-slot__cta">Put Your Ad Here</p>
+          <a href="mailto:ads@genzarchives.com" className="ad-slot__email" aria-label="Contact us about advertising">
+            ads@genzarchives.com
+          </a>
+          <span className="ad-slot__size">{label}</span>
+        </>
+      )}
     </div>
   );
 }
