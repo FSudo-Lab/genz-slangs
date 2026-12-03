@@ -1,13 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 import { useStore } from "@/lib/store";
 import type { LeaderRow } from "@/lib/types";
 
 export default function LeaderboardPage() {
   const { leaders, currentUser } = useStore();
   const [tab, setTab] = useState<0 | 1>(0);
+
+  useEffect(() => {
+    if (window.self !== window.top) document.body.classList.add("in-iframe");
+    return () => document.body.classList.remove("in-iframe");
+  }, []);
 
   const score = (r: LeaderRow) => (tab === 0 ? r.totalViews : r.approvedCount);
   const sorted = useMemo(
@@ -64,6 +70,10 @@ export default function LeaderboardPage() {
         </div>
       )}
 
+      <div className="ad-wrap" data-ad-zone="leaderboard:above-podium">
+        <AdSlot zone="leaderboard:above-podium" />
+      </div>
+
       {rows.length === 0 ? (
         <div className="empty">
           <span className="big">🏆</span>
@@ -111,6 +121,10 @@ export default function LeaderboardPage() {
           </div>
         </div>
       )}
+
+      <div className="ad-wrap" data-ad-zone="leaderboard:below-list">
+        <AdSlot zone="leaderboard:below-list" />
+      </div>
     </div>
   );
 }

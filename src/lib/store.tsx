@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { SEED_SLANGS, SEED_USERS } from "./seed";
-import type { LeaderRow, Result, Slang, SubmitInput, User } from "./types";
+import type { Ad, AdSize, LeaderRow, PlacementMedia, Result, Slang, SubmitInput, User } from "./types";
 import { slugify } from "./utils";
 
 /**
@@ -27,6 +27,9 @@ interface PersistedState {
   users: User[];
   slangs: Slang[];
   currentUserId: string | null;
+  ads: Ad[];
+  adPlacements: Record<string, string>; // zone key → ad id
+  placementMedia: Record<string, PlacementMedia>; // zone key → uploaded media
 }
 
 interface Toast {
@@ -47,8 +50,13 @@ interface Store {
   topSubmitters: LeaderRow[];
   leaders: LeaderRow[];
   toasts: Toast[];
+  ads: Ad[];
+  adPlacements: Record<string, string>;
+  placementMedia: Record<string, PlacementMedia>;
   getUser: (id: string) => User | undefined;
   getBySlug: (slug: string) => Slang | undefined;
+  getZoneAd: (zone: string) => Ad | null;
+  getZoneMedia: (zone: string) => PlacementMedia | null;
   login: (email: string, password: string) => Result;
   signup: (username: string, email: string, password: string) => Result;
   logout: () => void;
@@ -60,6 +68,14 @@ interface Store {
   resetDemo: () => void;
   dismissToast: (id: number) => void;
   pushToast: (message: string, tone?: "ok" | "error") => void;
+  createAd: (name: string, size: AdSize) => void;
+  updateAd: (id: string, updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH">>) => void;
+  setPlacementMedia: (zone: string, mediaUrl: string, mediaType: "image" | "video") => void;
+  clearPlacementMedia: (zone: string) => void;
+  toggleAd: (id: string) => void;
+  deleteAd: (id: string) => void;
+  placeAd: (zone: string, adId: string) => void;
+  removeAdFromZone: (zone: string) => void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -68,6 +84,9 @@ const initialState = (): PersistedState => ({
   users: SEED_USERS,
   slangs: SEED_SLANGS,
   currentUserId: null,
+  ads: [],
+  adPlacements: {},
+  placementMedia: {},
 });
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -82,7 +101,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedState;
-        if (Array.isArray(parsed.users) && Array.isArray(parsed.slangs)) setState(parsed);
+        if (Array.isArray(parsed.users) && Array.isArray(parsed.slangs)) {
+          setState({
+            ...parsed,
+            ads: Array.isArray(parsed.ads) ? parsed.ads : [],
+            adPlacements: parsed.adPlacements && typeof parsed.adPlacements === "object" ? parsed.adPlacements : {},
+            placementMedia: parsed.placementMedia && typeof parsed.placementMedia === "object" ? parsed.placementMedia : {},
+          });
+        }
       }
     } catch {
       /* ignore corrupt storage */
@@ -340,6 +366,85 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [state.slangs],
   );
 
+  const getZoneAd = useCallback(
+    (zone: string): Ad | null => {
+      const adId = state.adPlacements[zone];
+      if (!adId) return null;
+      const ad = state.ads.find((a) => a.id === adId);
+      return ad?.active ? ad : null;
+    },
+    [state.ads, state.adPlacements],
+  );
+
+  const getZoneMedia = useCallback(
+    (zone: string): PlacementMedia | null => state.placementMedia[zone] ?? null,
+    [state.placementMedia],
+  );
+
+  const setPlacementMedia = useCallback((zone: string, mediaUrl: string, mediaType: "image" | "video") => {
+    setState((s) => ({ ...s, placementMedia: { ...s.placementMedia, [zone]: { mediaUrl, mediaType } } }));
+  }, []);
+
+  const clearPlacementMedia = useCallback((zone: string) => {
+    setState((s) => {
+      const pm = { ...s.placementMedia };
+      delete pm[zone];
+      return { ...s, placementMedia: pm };
+    });
+  }, []);
+
+  const createAd = useCallback((name: string, size: AdSize) => {
+    const ad: Ad = {
+      id: `ad-${Date.now().toString(36)}`,
+      name: name.trim(),
+      size,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    setState((s) => ({ ...s, ads: [...s.ads, ad] }));
+    pushToast(`Ad "${ad.name}" created.`);
+  }, [pushToast]);
+
+  const updateAd = useCallback((id: string, updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH">>) => {
+    setState((s) => ({
+      ...s,
+      ads: s.ads.map((a) => a.id === id ? { ...a, ...updates } : a),
+    }));
+  }, []);
+
+  const toggleAd = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      ads: s.ads.map((a) => a.id === id ? { ...a, active: !a.active } : a),
+    }));
+  }, []);
+
+  const deleteAd = useCallback((id: string) => {
+    setState((s) => {
+      const placements = { ...s.adPlacements };
+      const pm = { ...s.placementMedia };
+      for (const zone of Object.keys(placements)) {
+        if (placements[zone] === id) { delete placements[zone]; delete pm[zone]; }
+      }
+      return { ...s, ads: s.ads.filter((a) => a.id !== id), adPlacements: placements, placementMedia: pm };
+    });
+    pushToast("Ad deleted.");
+  }, [pushToast]);
+
+  const placeAd = useCallback((zone: string, adId: string) => {
+    setState((s) => ({ ...s, adPlacements: { ...s.adPlacements, [zone]: adId } }));
+  }, []);
+
+  const removeAdFromZone = useCallback((zone: string) => {
+    setState((s) => {
+      const placements = { ...s.adPlacements };
+      const pm = { ...s.placementMedia };
+      delete placements[zone];
+      delete pm[zone];
+      return { ...s, adPlacements: placements, placementMedia: pm };
+    });
+  }, []);
+
   const value: Store = {
     ready,
     currentUser,
@@ -352,8 +457,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     topSubmitters,
     leaders: leaderRows,
     toasts,
+    ads: state.ads,
+    adPlacements: state.adPlacements,
+    placementMedia: state.placementMedia,
     getUser,
     getBySlug: getBySlugFinal,
+    getZoneAd,
+    getZoneMedia,
     login,
     signup,
     logout,
@@ -365,6 +475,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     resetDemo,
     dismissToast,
     pushToast,
+    createAd,
+    updateAd,
+    toggleAd,
+    deleteAd,
+    placeAd,
+    removeAdFromZone,
+    setPlacementMedia,
+    clearPlacementMedia,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 import SlangCard from "@/components/SlangCard";
 import { useStore } from "@/lib/store";
 import { CATEGORIES } from "@/lib/types";
@@ -36,6 +37,11 @@ function ArchiveInner() {
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => { saveFilters({ q, category, sort, letter }); }, [q, category, sort, letter]);
+
+  useEffect(() => {
+    if (window.self !== window.top) document.body.classList.add("in-iframe");
+    return () => document.body.classList.remove("in-iframe");
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -170,27 +176,43 @@ function ArchiveInner() {
         )}
       </p>
 
-      {results.length === 0 ? (
-        <div className="empty">
-          <img src="/magnifier.png" alt="" width={80} height={80} style={{ marginBottom: 8 }} />
-          <h2>No match{q ? ` for "${q}"` : ""}</h2>
-          <p style={{ marginBottom: 20 }}>Try another spelling, or be the first to add it.</p>
-          <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-            <button className="btn btn-line" onClick={reset}>
-              Clear filters
-            </button>
-            <Link href="/submit" className="btn btn-primary">
-              Add Slang
-            </Link>
+      <div className="ad-wrap" data-ad-zone="archive:above-grid">
+        <AdSlot zone="archive:above-grid" />
+      </div>
+
+      <div className="archive-body">
+        <div className="archive-main">
+          {results.length === 0 ? (
+            <div className="empty">
+              <img src="/magnifier.png" alt="" width={80} height={80} style={{ marginBottom: 8 }} />
+              <h2>No match{q ? ` for "${q}"` : ""}</h2>
+              <p style={{ marginBottom: 20 }}>Try another spelling, or be the first to add it.</p>
+              <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+                <button className="btn btn-line" onClick={reset}>
+                  Clear filters
+                </button>
+                <Link href="/submit" className="btn btn-primary">
+                  Add Slang
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="grid">
+              {results.map((s) => (
+                <SlangCard key={s.id} slang={s} q={q} />
+              ))}
+            </div>
+          )}
+
+          <div className="ad-wrap" data-ad-zone="archive:below-grid">
+            <AdSlot zone="archive:below-grid" />
           </div>
         </div>
-      ) : (
-        <div className="grid">
-          {results.map((s) => (
-            <SlangCard key={s.id} slang={s} q={q} />
-          ))}
+
+        <div className="archive-sidebar" data-ad-zone="archive:sidebar">
+          <AdSlot zone="archive:sidebar" />
         </div>
-      )}
+      </div>
     </div>
   );
 }

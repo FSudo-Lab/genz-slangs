@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import AdSlot from "@/components/AdSlot";
 import { useStore } from "@/lib/store";
 import { formatNumber, timeAgo } from "@/lib/utils";
 
@@ -96,6 +97,10 @@ export default function WordPage() {
         </div>
       </div>
 
+      <div className="ad-wrap" data-ad-zone="word:below-hero">
+        <AdSlot zone="word:below-hero" />
+      </div>
+
       <div className="detail-grid">
         <div style={{ display: "grid", gap: 20 }}>
           <div className="sticky-quote">
@@ -142,6 +147,10 @@ export default function WordPage() {
         </div>
       </div>
 
+      <div className="ad-wrap" data-ad-zone="word:below-details">
+        <AdSlot zone="word:below-details" />
+      </div>
+
       {related.length > 0 && (
         <div style={{ marginTop: 44 }}>
           <h2 style={{ fontSize: "2rem", marginBottom: 16 }}>More in {slang.category}</h2>
@@ -154,6 +163,10 @@ export default function WordPage() {
           </div>
         </div>
       )}
+
+      <div className="ad-wrap" data-ad-zone="word:below-related">
+        <AdSlot zone="word:below-related" />
+      </div>
 
       {sorted.length > 2 && (
         <div className="neighbors">

@@ -28,7 +28,10 @@ export default function Navbar() {
     { href: "/archive", label: "Archive" },
     { href: "/leaderboard", label: "Top 10" },
     ...(currentUser ? [{ href: "/my-submissions", label: "My words" }] : []),
-    ...(currentUser?.role === "admin" ? [{ href: "/admin", label: "Review", badge: pending.length }] : []),
+    ...(currentUser?.role === "admin" ? [
+    { href: "/admin", label: "Review", badge: pending.length },
+    { href: "/admin/ads", label: "Ads" },
+  ] : []),
   ];
 
   const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
