@@ -1,4 +1,4 @@
-# AGENTS.md — genz-archives
+# AGENTS.md — Gen Archives
 
 Shared context for any AI tool working in this repo. Keep UI and logic consistent across modules.
 
@@ -12,6 +12,11 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 - Submission lifecycle: `pending → approved | rejected`. Rejected → user edits → `pending` again.
 - Only `approved` slang is public, searchable, viewable, and counted in leaderboards.
 - Duplicate check: a word cannot be submitted if the same slug is already `approved` or `pending`.
+
+## Notifications (registered users)
+- Users get an in-app notification (bell in the navbar, unread badge) when their submission is received, approved, or rejected. A rejection notification includes the admin's reason.
+- Created in `src/lib/store.tsx` (`makeNotification`). Only the author is notified; admins and guests see no bell.
+- Clicking a notification marks it read and opens the word (approved) or My words (others). Logging in shows a toast if there are unread ones.
 
 ## Landing and auth flow
 - `/` is the landing page. Login and signup are NOT the entry point; they appear only when a guest tries to submit or taps "Log in".
@@ -30,16 +35,17 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 - Pages only talk to `useStore()`. When the backend arrives, replace the store internals with API calls and keep the hook's shape.
 
 ## Demo accounts (password `demo1234`)
-- `admin@genzarchives.test` (admin), `kyla@genzarchives.test` (user)
+- `admin@genarchives.test` (admin), `kyla@genarchives.test` (user)
 
 ## UI/UX rules
-- Ultramarine and paper theme, tokens in `:root` of `globals.css`: ultramarine `#2a2bf0`, paper `#f6f3ff`, ink `#15122e`, pink `#ff7ac6`, stamp `#e0267f`, highlighter `#ffe94a`. Change colors there only.
-- Fonts (self-hosted via @fontsource): Gloock for display, Instrument Sans for UI. Look: 2px ink borders and hard offset shadows.
-- Logo: "Stamp" (blue tile with a "g" and a sparkle, plus the wordmark). Use `src/components/Logo.tsx` (`Logo`, `LogoMark`; `variant="dark"` on blue). Text is outlined paths, no font needed. Favicon: `src/app/icon.svg` and `apple-icon.png`.
+- Theme "The Living Lexicon" (editorial newsprint), tokens in `:root` of `globals.css`: page `#f7f4ed`, paper `#fcfbf7`, ink `#141413`, muted `#5c5952`, hairline `#d5cfc2`, strong rule `#1a1917`, one accent vermilion `#c8371d`. Square corners (2px max), no shadows, double rule under the masthead. Change colors there only.
+- Fonts (self-hosted via @fontsource): Inter for headings and body, IBM Plex Mono for labels, numbers and buttons. Look: hairline-divided grids instead of floating cards, no tilted cards, short ease-out motion (transform and opacity only).
+- Logo: the supplied neon image at `public/gen-archives-logo.png`, always shown on its dark tile (`--tile`). Use `src/components/Logo.tsx` (`Logo`; `variant="dark"` on dark surfaces). Favicon: `src/app/icon.svg` and `apple-icon.png` (the logo on an ink tile).
+- System name is "Gen Archives" (not "GenZ Archives"). Use it in titles, labels, and copy.
 - Animations must be smooth and cheap: animate `transform` and `opacity` only; no layout-thrashing, no scroll listeners for effects (use IntersectionObserver), no heavy animation libraries.
 - Always respect `prefers-reduced-motion` (already handled globally).
 - Mobile-first: test at 375px. Keep tap targets at least 40px.
-- Copy tone: Taglish, friendly, short.
+- Copy tone: plain English, friendly, short. All user-facing text must be in English.
 
 ## Security notes for the real backend
 - Passwords in seed are plaintext for demo only. Use Supabase Auth in production.
