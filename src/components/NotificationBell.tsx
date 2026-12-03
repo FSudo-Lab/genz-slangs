@@ -64,7 +64,7 @@ export default function NotificationBell({ className = "" }: { className?: strin
           </div>
 
           {notifications.length === 0 ? (
-            <p className="notif-empty">Wala pang notifications. Submit a word and we&apos;ll update you here.</p>
+            <p className="notif-empty">No notifications yet. Add a slang word and we&apos;ll update you here.</p>
           ) : (
             <ul className="notif-list">
               {notifications.slice(0, 20).map((n) => (

@@ -20,7 +20,7 @@ import { slugify } from "./utils";
  * Swap this module for real API calls (FastAPI + Supabase) later — pages only use the hook below.
  */
 
-const STORAGE_KEY = "gen-archives:v2";
+const STORAGE_KEY = "gen-archives:v3";
 const VIEWED_KEY = "gen-archives:viewed";
 
 interface PersistedState {
@@ -208,12 +208,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     (email: string, password: string): Result => {
       const user = state.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (!user || user.password !== password) return { ok: false, error: "Mali ang email o password." };
+      if (!user || user.password !== password) return { ok: false, error: "Incorrect email or password." };
       setState((s) => ({ ...s, currentUserId: user.id }));
       const unread = state.notifications.filter((n) => n.userId === user.id && !n.read).length;
       pushToast(
         unread > 0
-          ? `Welcome back, ${user.username}! May ${unread} bagong notification ka.`
+          ? `Welcome back, ${user.username}! You have ${unread} new notification${unread === 1 ? "" : "s"}.`
           : `Welcome back, ${user.username}!`,
       );
       return { ok: true };
@@ -296,7 +296,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         slangs: [slang, ...s.slangs],
         notifications: [makeNotification(slang, "submitted"), ...s.notifications],
       }));
-      pushToast("Submitted! Naghihintay na ng admin review.");
+      pushToast("Submitted! Waiting for admin review.");
       return { ok: true };
     },
     [currentUser, validate, pushToast],
@@ -353,7 +353,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : x,
         ),
       }));
-      pushToast("Approved. Live na sa archive.");
+      pushToast("Approved. It's now live in the archive.");
     },
     [currentUser, state.slangs, pushToast],
   );
@@ -372,7 +372,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : x,
         ),
       }));
-      pushToast("Rejected. Makikita ng user ang reason.", "ok");
+      pushToast("Rejected. The user will see the reason.", "ok");
     },
     [currentUser, state.slangs, pushToast],
   );
