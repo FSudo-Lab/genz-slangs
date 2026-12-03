@@ -4,22 +4,22 @@ import { daysAgoISO, slugify } from "./utils";
 /**
  * SEED DATA — MVP only, no backend yet.
  * Demo accounts (all passwords are "demo1234"):
- *   admin@genzarchives.test   → admin
- *   kyla@genzarchives.test    → user
+ *   admin@genarchives.test   → admin
+ *   kyla@genarchives.test    → user
  */
 
 export const SEED_USERS: User[] = [
-  { id: "u-admin", username: "archivist", email: "admin@genzarchives.test", password: "demo1234", role: "admin", joinedAt: daysAgoISO(120) },
-  { id: "u-kyla", username: "kyla.exe", email: "kyla@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(90) },
-  { id: "u-migs", username: "migs_codes", email: "migs@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(80) },
-  { id: "u-aly", username: "aly.vibes", email: "aly@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(60) },
-  { id: "u-jb", username: "jbthegoat", email: "jb@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(45) },
-  { id: "u-nina", username: "nina.nocap", email: "nina@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(30) },
-  { id: "u-carl", username: "carlito", email: "carl@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(21) },
-  { id: "u-bea", username: "bea_lowkey", email: "bea@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(14) },
-  { id: "u-ren", username: "ren.ph", email: "ren@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(7) },
-  { id: "u-zed", username: "zed_cooked", email: "zed@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(3) },
-  { id: "u-tin", username: "tin.dev", email: "tin@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(10) },
+  { id: "u-admin", username: "archivist", email: "admin@genarchives.test", password: "demo1234", role: "admin", joinedAt: daysAgoISO(120) },
+  { id: "u-kyla", username: "kyla.exe", email: "kyla@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(90) },
+  { id: "u-migs", username: "migs_codes", email: "migs@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(80) },
+  { id: "u-aly", username: "aly.vibes", email: "aly@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(60) },
+  { id: "u-jb", username: "jbthegoat", email: "jb@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(45) },
+  { id: "u-nina", username: "nina.nocap", email: "nina@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(30) },
+  { id: "u-carl", username: "carlito", email: "carl@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(21) },
+  { id: "u-bea", username: "bea_lowkey", email: "bea@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(14) },
+  { id: "u-ren", username: "ren.ph", email: "ren@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(7) },
+  { id: "u-zed", username: "zed_cooked", email: "zed@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(3) },
+  { id: "u-tin", username: "tin.dev", email: "tin@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(10) },
 ];
 
 type Row = [

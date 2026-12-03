@@ -1,4 +1,4 @@
-# genz-archives
+# Gen Archives
 
 Gen Z slang dictionary. MVP frontend with seed data (no backend yet).
 
@@ -15,8 +15,8 @@ npm run typecheck
 
 | Role  | Email                       |
 | ----- | --------------------------- |
-| Admin | admin@genzarchives.test     |
-| User  | kyla@genzarchives.test      |
+| Admin | admin@genarchives.test     |
+| User  | kyla@genarchives.test      |
 
 Or sign up a new account (stored in localStorage). Footer has **Reset demo data**.
 
@@ -27,14 +27,15 @@ Or sign up a new account (stored in localStorage). Footer has **Reset demo data*
 2. Log in as a user → **+ Submit** a word → shows as *Pending* in My Submissions.
 3. Log out, log in as admin → **Review** → approve or reject (reason required).
 4. Approved words show in the Archive. Rejected ones show the reason to the user, who can edit and resubmit.
-5. Open word pages to raise views, then check **Top 10**.
+5. Log back in as the user: the bell in the navbar shows a notification for every approve or reject (with the reason). Click one to open it, or **Mark all as read**.
+6. Open word pages to raise views, then check **Top 10**.
 
 ## Structure
 
 ```
 src/
   app/            routes (home, archive, word/[slug], leaderboard, login, signup, submit, my-submissions, admin)
-  components/     Navbar, SlangCard, Logo, WordField, SearchBox, CountUp, SubmitForm, AuthExperience, Guard, ...
+  components/     Navbar, NotificationBell, SlangCard, Logo, WordField, SearchBox, CountUp, SubmitForm, AuthExperience, Guard, ...
   lib/
     types.ts      shared types
     seed.ts       seed users and slang
