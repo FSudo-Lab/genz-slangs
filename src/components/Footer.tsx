@@ -9,7 +9,7 @@ export default function Footer() {
     <footer className="footer">
       <div className="container footer-inner">
         <span className="footer-brand">
-          <Logo height={26} />
+          <Logo height={36} />
           <span>© {new Date().getFullYear()} Slang explained, checked by admins.</span>
         </span>
         <span>

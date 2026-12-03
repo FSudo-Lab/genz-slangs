@@ -10,14 +10,14 @@ import Toasts from "@/components/Toasts";
 import { StoreProvider } from "@/lib/store";
 
 export const metadata: Metadata = {
-  title: "genzarchives — the Gen Z slang dictionary",
+  title: "Gen Archives — the Gen Z slang dictionary",
   description: "A community-driven dictionary of Gen Z slang. Browse as a guest, submit as a member, verified by admins.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>
+      <body suppressHydrationWarning>
         <StoreProvider>
           <Aurora />
           <Navbar />

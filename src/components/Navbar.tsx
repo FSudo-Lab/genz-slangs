@@ -1,9 +1,9 @@
 "use client";
 
 import Logo from "@/components/Logo";
+import NotificationBell from "@/components/NotificationBell";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "@/lib/store";
 
@@ -12,14 +12,11 @@ export default function Navbar() {
   const router = useRouter();
   const { currentUser, logout: storeLogout, pending } = useStore();
   // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
-  const confirmLogout = () => {
-    setLogoutConfirm(false);
+  const logout = () => {
     storeLogout();
     if (pathname.startsWith("/admin") || pathname.startsWith("/my-submissions")) router.replace("/");
   };
   const [open, setOpen] = useState(false);
-  const [logoutConfirm, setLogoutConfirm] = useState(false);
-  const headerRef = useRef<HTMLElement | null>(null);
   const linksRef = useRef<HTMLElement | null>(null);
   const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
 
@@ -51,13 +48,8 @@ export default function Navbar() {
 
   useEffect(() => setOpen(false), [pathname]);
 
-  useEffect(() => {
-    const h = headerRef.current?.offsetHeight ?? 0;
-    document.documentElement.style.setProperty("--nav-open-h", open && h ? `${h + 12}px` : "");
-  }, [open]);
-
   return (
-    <header className="nav" ref={headerRef}>
+    <header className="nav">
       <div className="container">
         <div className="nav-pill">
           <Link href="/" className="brand">
@@ -77,14 +69,15 @@ export default function Navbar() {
           <div className="nav-actions">
             {currentUser ? (
               <>
+                <NotificationBell className="notif-desktop" />
                 <span className="user-chip">
                   <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
                   {currentUser.username}
                 </span>
                 <Link href="/submit" className="btn btn-primary btn-sm">
-                  + Add Slang
+                  + Submit a word
                 </Link>
-                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>
+                <button className="btn btn-ghost btn-sm" onClick={logout}>
                   Log out
                 </button>
               </>
@@ -94,11 +87,13 @@ export default function Navbar() {
                   Log in
                 </Link>
                 <Link href="/submit" className="btn btn-primary btn-sm">
-                  + Add Slang
+                  + Submit a word
                 </Link>
               </>
             )}
           </div>
+
+          <NotificationBell className="notif-mobile" />
 
           <button className={`menu-toggle ${open ? "open" : ""}`} aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <span />
@@ -106,22 +101,6 @@ export default function Navbar() {
             <span />
           </button>
         </div>
-
-        {logoutConfirm && typeof document !== "undefined" && createPortal(
-          <div className="modal-overlay" onClick={() => setLogoutConfirm(false)}>
-            <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-              <h3>Log out?</h3>
-              <p>You'll need to log back in to submit slang.</p>
-              <div className="modal-actions">
-                <button className="btn btn-ink" onClick={confirmLogout}>Yes, log out</button>
-                <button className="btn btn-ghost" onClick={() => setLogoutConfirm(false)}>Stay</button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-        {open && <div className="nav-backdrop" onClick={() => setOpen(false)} />}
 
         <div className={`nav-sheet ${open ? "open" : ""}`}>
           {links.map((l) => (
@@ -133,13 +112,13 @@ export default function Navbar() {
           <div className="sheet-actions">
             {currentUser ? (
               <>
-                <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
-                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>Log out</button>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Submit a word</Link>
+                <button className="btn btn-ghost btn-sm" onClick={logout}>Log out</button>
               </>
             ) : (
               <>
                 <Link href={loginHref} className="btn btn-ghost btn-sm">Log in</Link>
-                <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Submit a word</Link>
               </>
             )}
           </div>
