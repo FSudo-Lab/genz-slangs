@@ -39,3 +39,22 @@ export function daysAgoISO(days: number, hour = 10): string {
   d.setHours(hour, 0, 0, 0);
   return d.toISOString();
 }
+
+/**
+ * Normalise an advertiser link for use as an href. Adds https:// when the scheme is missing
+ * ("example.com" → "https://example.com") and returns null for anything that is not an
+ * http(s) web address, so values like "javascript:..." can never become a clickable link.
+ */
+export function toSafeUrl(input: string | null | undefined): string | null {
+  const raw = input?.trim();
+  if (!raw) return null;
+  const withScheme = /^[a-z][a-z\d+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!url.hostname.includes(".") && url.hostname !== "localhost") return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}

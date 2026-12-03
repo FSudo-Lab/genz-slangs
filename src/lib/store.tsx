@@ -29,8 +29,11 @@ interface PersistedState {
   notifications: AppNotification[];
   currentUserId: string | null;
   ads: Ad[];
-  adPlacements: Record<string, string>; // zone key → ad id
+  adPlacements: Record<string, string>; // zone key → ad id (draft)
+  publishedPlacements: Record<string, string>; // zone key → ad id (live, what public pages see)
   placementMedia: Record<string, PlacementMedia>; // zone key → uploaded media
+  placementLinks: Record<string, string>; // zone key → destination URL (draft)
+  publishedLinks: Record<string, string>; // zone key → destination URL (live)
 }
 
 interface Toast {
@@ -58,11 +61,15 @@ interface Store {
   toasts: Toast[];
   ads: Ad[];
   adPlacements: Record<string, string>;
+  publishedPlacements: Record<string, string>;
   placementMedia: Record<string, PlacementMedia>;
+  placementLinks: Record<string, string>;
+  publishedLinks: Record<string, string>;
   getUser: (id: string) => User | undefined;
   getBySlug: (slug: string) => Slang | undefined;
-  getZoneAd: (zone: string) => Ad | null;
+  getZoneAd: (zone: string, draft?: boolean) => Ad | null;
   getZoneMedia: (zone: string) => PlacementMedia | null;
+  getZoneLink: (zone: string, draft?: boolean) => string | null;
   login: (email: string, password: string) => Result;
   signup: (username: string, email: string, password: string) => Result;
   logout: () => void;
@@ -78,10 +85,12 @@ interface Store {
   updateAd: (id: string, updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH">>) => void;
   setPlacementMedia: (zone: string, mediaUrl: string, mediaType: "image" | "video") => void;
   clearPlacementMedia: (zone: string) => void;
+  setPlacementLink: (zone: string, url: string) => void;
   toggleAd: (id: string) => void;
   deleteAd: (id: string) => void;
   placeAd: (zone: string, adId: string) => void;
   removeAdFromZone: (zone: string) => void;
+  publishPlacements: () => void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -93,7 +102,10 @@ const initialState = (): PersistedState => ({
   currentUserId: null,
   ads: [],
   adPlacements: {},
+  publishedPlacements: {},
   placementMedia: {},
+  placementLinks: {},
+  publishedLinks: {},
 });
 
 /** Build a notification for the author of a slang entry (GA-09). */
@@ -136,7 +148,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
             ads: Array.isArray(parsed.ads) ? parsed.ads : [],
             adPlacements: parsed.adPlacements && typeof parsed.adPlacements === "object" ? parsed.adPlacements : {},
+            // Older saves have no published copy: treat what was placed as already live.
+            publishedPlacements: parsed.publishedPlacements && typeof parsed.publishedPlacements === "object"
+              ? parsed.publishedPlacements
+              : (parsed.adPlacements && typeof parsed.adPlacements === "object" ? { ...parsed.adPlacements } : {}),
             placementMedia: parsed.placementMedia && typeof parsed.placementMedia === "object" ? parsed.placementMedia : {},
+            placementLinks: parsed.placementLinks && typeof parsed.placementLinks === "object" ? parsed.placementLinks : {},
+            publishedLinks: parsed.publishedLinks && typeof parsed.publishedLinks === "object" ? parsed.publishedLinks : {},
           });
         }
       }
@@ -434,13 +452,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const getZoneAd = useCallback(
-    (zone: string): Ad | null => {
-      const adId = state.adPlacements[zone];
+    (zone: string, draft = false): Ad | null => {
+      const adId = (draft ? state.adPlacements : state.publishedPlacements)[zone];
       if (!adId) return null;
       const ad = state.ads.find((a) => a.id === adId);
       return ad?.active ? ad : null;
     },
-    [state.ads, state.adPlacements],
+    [state.ads, state.adPlacements, state.publishedPlacements],
   );
 
   const getZoneMedia = useCallback(
@@ -450,6 +468,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setPlacementMedia = useCallback((zone: string, mediaUrl: string, mediaType: "image" | "video") => {
     setState((s) => ({ ...s, placementMedia: { ...s.placementMedia, [zone]: { mediaUrl, mediaType } } }));
+  }, []);
+
+  const getZoneLink = useCallback(
+    (zone: string, draft = false): string | null => (draft ? state.placementLinks : state.publishedLinks)[zone] || null,
+    [state.placementLinks, state.publishedLinks],
+  );
+
+  const setPlacementLink = useCallback((zone: string, url: string) => {
+    setState((s) => {
+      const links = { ...s.placementLinks };
+      if (url.trim()) links[zone] = url.trim();
+      else delete links[zone];
+      return { ...s, placementLinks: links };
+    });
   }, []);
 
   const clearPlacementMedia = useCallback((zone: string) => {
@@ -490,13 +522,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => {
       const placements = { ...s.adPlacements };
       const pm = { ...s.placementMedia };
+      const links = { ...s.placementLinks };
       for (const zone of Object.keys(placements)) {
-        if (placements[zone] === id) { delete placements[zone]; delete pm[zone]; }
+        if (placements[zone] === id) { delete placements[zone]; delete pm[zone]; delete links[zone]; }
       }
-      return { ...s, ads: s.ads.filter((a) => a.id !== id), adPlacements: placements, placementMedia: pm };
+      const published = { ...s.publishedPlacements };
+      for (const zone of Object.keys(published)) {
+        if (published[zone] === id) delete published[zone];
+      }
+      return { ...s, ads: s.ads.filter((a) => a.id !== id), adPlacements: placements, publishedPlacements: published, placementMedia: pm, placementLinks: links };
     });
     pushToast("Ad deleted.");
   }, [pushToast]);
+
+  // Ad Manager edits are drafts; public pages only change when the admin publishes.
+  const publishPlacements = useCallback(() => {
+    setState((s) => ({ ...s, publishedPlacements: { ...s.adPlacements }, publishedLinks: { ...s.placementLinks } }));
+  }, []);
 
   const placeAd = useCallback((zone: string, adId: string) => {
     setState((s) => ({ ...s, adPlacements: { ...s.adPlacements, [zone]: adId } }));
@@ -506,9 +548,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => {
       const placements = { ...s.adPlacements };
       const pm = { ...s.placementMedia };
+      const links = { ...s.placementLinks };
       delete placements[zone];
       delete pm[zone];
-      return { ...s, adPlacements: placements, placementMedia: pm };
+      delete links[zone];
+      return { ...s, adPlacements: placements, placementMedia: pm, placementLinks: links };
     });
   }, []);
 
@@ -530,11 +574,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toasts,
     ads: state.ads,
     adPlacements: state.adPlacements,
+    publishedPlacements: state.publishedPlacements,
     placementMedia: state.placementMedia,
+    placementLinks: state.placementLinks,
+    publishedLinks: state.publishedLinks,
     getUser,
     getBySlug: getBySlugFinal,
     getZoneAd,
     getZoneMedia,
+    getZoneLink,
     login,
     signup,
     logout,
@@ -552,8 +600,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteAd,
     placeAd,
     removeAdFromZone,
+    publishPlacements,
     setPlacementMedia,
     clearPlacementMedia,
+    setPlacementLink,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
