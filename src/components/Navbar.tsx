@@ -11,9 +11,7 @@ import { useStore } from "@/lib/store";
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentUser, logout: storeLogout, pending, approved } = useStore();
-  const totalViews = approved.reduce((n, x) => n + x.views, 0);
-  const edition = new Date().toLocaleString("en-US", { month: "short", year: "numeric" }).toUpperCase();
+  const { currentUser, logout: storeLogout, pending } = useStore();
   // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
   const confirmLogout = () => {
     setLogoutConfirm(false);
@@ -61,26 +59,11 @@ export default function Navbar() {
 
   return (
     <header className="nav" ref={headerRef}>
-      <div className="nav-strip">
-        <div className="container nav-strip-in">
-          <span className="metas">
-            <b>Vol. IV</b>
-            <span>{approved.length} entries</span>
-            <span>{totalViews.toLocaleString()} views</span>
-          </span>
-          <span className="tagline">The cultural almanac of modern slang</span>
-          <span className="edition" suppressHydrationWarning>{edition} edition</span>
-        </div>
-      </div>
       <div className="nav-main">
       <div className="container">
         <div className="nav-pill">
           <Link href="/" className="brand">
             <Logo height={40} />
-            <span className="brand-title">
-              <b>Gen Archives</b>
-              <small>The living lexicon</small>
-            </span>
           </Link>
 
           <nav className="nav-links" aria-label="Main" ref={linksRef} style={{ ["--x" as string]: `${slider.x}px`, ["--w" as string]: `${slider.w}px`, ["--o" as string]: slider.o } as CSSProperties}>

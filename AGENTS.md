@@ -38,9 +38,9 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 - `admin@genarchives.test` (admin), `kyla@genarchives.test` (user)
 
 ## UI/UX rules
-- Theme "The Living Lexicon" (editorial newsprint), tokens in `:root` of `globals.css`: page `#f7f4ed`, paper `#fcfbf7`, ink `#141413`, muted `#5c5952`, hairline `#d5cfc2`, strong rule `#1a1917`, one accent vermilion `#c8371d`. Square corners (2px max), no shadows, double rule under the masthead. Change colors there only.
+- Theme: editorial newsprint, tokens in `:root` of `globals.css`: page `#f7f4ed`, paper `#fcfbf7`, ink `#141413`, muted `#5c5952`, hairline `#d5cfc2`, strong rule `#1a1917`, one accent vermilion `#c8371d`. Square corners (2px max), no shadows, double rule under the masthead. Change colors there only.
 - Fonts (self-hosted via @fontsource): Inter for headings and body, IBM Plex Mono for labels, numbers and buttons. Look: hairline-divided grids instead of floating cards, no tilted cards, short ease-out motion (transform and opacity only).
-- Logo: the supplied neon image at `public/gen-archives-logo.png`, always shown on its dark tile (`--tile`). Use `src/components/Logo.tsx` (`Logo`; `variant="dark"` on dark surfaces). Favicon: `src/app/icon.svg` and `apple-icon.png` (the logo on an ink tile).
+- Brand: text wordmark "Gen Archives" (`src/components/Logo.tsx`), no image logo in the UI. Favicon: `src/app/icon.svg` and `apple-icon.png`.
 - System name is "Gen Archives" (not "GenZ Archives"). Use it in titles, labels, and copy.
 - Animations must be smooth and cheap: animate `transform` and `opacity` only; no layout-thrashing, no scroll listeners for effects (use IntersectionObserver), no heavy animation libraries.
 - Always respect `prefers-reduced-motion` (already handled globally).

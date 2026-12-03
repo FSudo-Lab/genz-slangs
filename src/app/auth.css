@@ -1,5 +1,5 @@
 /* ==========================================================
-   Auth stage — "The Living Lexicon". A paper card on a newsprint
+   Auth stage — editorial newsprint. A paper card on a newsprint
    page, hairline rules, square corners, no shadows.
    Scoped under .auth so it never leaks into the rest of the app.
    Motion rule: transform + opacity only.
@@ -171,7 +171,7 @@
 .auth .a-check input:checked::after { transform: rotate(-45deg) scale(1); }
 .auth .a-check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .auth .a-field.invalid .a-check input { border-color: var(--bad); }
-.auth .a-check label, .auth .a-field:focus-within .a-check label { cursor: pointer; display: inline; font-weight: 400; font-size: inherit; margin: 0; color: var(--muted); }
+.auth .a-check label, .auth .a-field:focus-within .a-check label { cursor: pointer; display: inline; font-family: var(--sans); font-weight: 400; font-size: inherit; letter-spacing: 0; text-transform: none; margin: 0; color: var(--muted); }
 .auth .a-check .a-link { font-size: inherit; }
 
 /* terms dialog */

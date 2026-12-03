@@ -1,5 +1,5 @@
 /* ==========================================================
-   Gen Archives design system — "The Living Lexicon"
+   Gen Archives design system — editorial newsprint
    Editorial newsprint: cream page, ink text, one vermilion accent,
    hairline rules, square corners, no shadows.
    Type: Inter (display + body) and IBM Plex Mono (labels, numbers).
@@ -28,7 +28,7 @@
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --out: cubic-bezier(0.16, 1, 0.3, 1);
   --radius: 2px;
-  --nav-h: 100px;
+  --nav-h: 68px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -95,27 +95,14 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 
 /* ---------- masthead ---------- */
 .nav { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: var(--bg); }
-.nav-strip { border-bottom: 1px solid var(--line); background: var(--paper); }
-.nav-strip-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.nav-strip-in b { color: var(--ink); font-weight: 600; }
-.nav-strip-in .edition { color: var(--accent); font-weight: 500; }
-.nav-strip-in .metas { display: flex; gap: 10px; min-width: 0; white-space: nowrap; overflow: hidden; }
-.nav-strip-in .tagline { display: none; }
-.nav-strip-in > span { white-space: nowrap; }
-.nav-strip-in .metas span:nth-of-type(2) { display: none; }
-@media (min-width: 560px) { .nav-strip-in .metas span:nth-of-type(2) { display: inline; } }
-@media (min-width: 900px) { .nav-strip-in .tagline { display: block; } }
 .nav-main { border-bottom: 3px double var(--line-strong); background: var(--bg); }
 .nav-pill { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+.brand .wordmark { font-size: 1.5rem; }
 .brand { display: flex; align-items: center; gap: 12px; }
-.brand-title { display: none; flex-direction: column; line-height: 1; padding-left: 12px; border-left: 1px solid var(--line); }
-.brand-title b { font-weight: 600; font-size: 1.25rem; letter-spacing: -0.03em; }
-.brand-title small { font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
-@media (min-width: 640px) { .brand-title { display: flex; } }
 .logo { display: block; }
-.logo-badge { display: inline-flex; align-items: center; box-sizing: border-box; padding: 3px 10px; background: var(--tile); border: 1px solid var(--line-strong); border-radius: var(--radius); }
-.logo-badge img { display: block; height: 100%; width: auto; user-select: none; }
+.wordmark { font-family: var(--sans); font-weight: 700; letter-spacing: -0.04em; line-height: 1; color: var(--ink); white-space: nowrap; }
 .footer-brand { display: inline-flex; align-items: center; gap: 12px; }
+.footer-brand .wordmark { font-size: 1.1rem; }
 .nav-links { position: relative; display: flex; gap: 24px; }
 .nav-slider { position: absolute; left: 0; bottom: 0; height: 2px; width: var(--w, 0px); transform: translate3d(var(--x, 0px), 0, 0); background: var(--accent); transition: transform 0.3s var(--out), width 0.3s var(--out), opacity 0.2s; opacity: var(--o, 0); }
 .nav-link { position: relative; z-index: 1; padding: 8px 0; font-weight: 500; font-size: 0.92rem; color: var(--ink); white-space: nowrap; transition: color 0.15s; }
@@ -295,9 +282,16 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 
 @media (max-width: 768px) {
   .toolbar { position: static; padding: 8px 0; background: transparent; }
-  .tb-pills { flex-wrap: nowrap; overflow-x: auto; margin: 0 -4vw; padding: 0 4vw 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tb-pills { flex-wrap: nowrap; gap: 0 20px; overflow-x: auto; margin: 0 -4vw; padding: 0 4vw; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .tb-pills::-webkit-scrollbar { display: none; }
-  .tb-pills .fchip { flex-shrink: 0; white-space: nowrap; }
+  .tb-pills .fchip { flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 0.74rem; }
+  .tb-pills .fchip small { margin-left: 0; }
+  .tb-row { gap: 8px; }
+  .tb-search { flex: 1 1 0; min-width: 0; }
+  .tb-surprise { padding: 0 14px; font-size: 0.7rem; }
+  .count-note { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .sort-seg { width: 100%; }
+  .sort-seg button { flex: 1 1 0; padding: 9px 6px; }
   .tb-search input { padding: 0 38px 0 40px; font-size: 0.95rem; }
   .tb-search .ico { left: 13px; }
   .tb-surprise { padding: 0 14px; }
@@ -477,9 +471,7 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 }
 
 @media (max-width: 720px) {
-  :root { --nav-h: 98px; }
-  .nav .logo { height: 34px; width: auto; }
-  .auth-logo .logo { height: 38px; width: auto; }
+  :root { --nav-h: 66px; }
   .footer-brand { flex-wrap: wrap; }
   .section { padding: 28px 0; }
 }
@@ -510,5 +502,5 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 @media (max-width: 920px) {
   .notif-desktop { display: none; }
   .notif-mobile { display: block; }
-  .notif-panel { position: fixed; left: 16px; right: 16px; top: 112px; width: auto; }
+  .notif-panel { position: fixed; left: 16px; right: 16px; top: 80px; width: auto; }
 }
