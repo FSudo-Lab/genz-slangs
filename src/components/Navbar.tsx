@@ -1,6 +1,7 @@
 "use client";
 
 import Logo from "@/components/Logo";
+import NotificationBell from "@/components/NotificationBell";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -10,7 +11,9 @@ import { useStore } from "@/lib/store";
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentUser, logout: storeLogout, pending } = useStore();
+  const { currentUser, logout: storeLogout, pending, approved } = useStore();
+  const totalViews = approved.reduce((n, x) => n + x.views, 0);
+  const edition = new Date().toLocaleString("en-US", { month: "short", year: "numeric" }).toUpperCase();
   // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
   const confirmLogout = () => {
     setLogoutConfirm(false);
@@ -28,10 +31,7 @@ export default function Navbar() {
     { href: "/archive", label: "Archive" },
     { href: "/leaderboard", label: "Top 10" },
     ...(currentUser ? [{ href: "/my-submissions", label: "My words" }] : []),
-    ...(currentUser?.role === "admin" ? [
-    { href: "/admin", label: "Review", badge: pending.length },
-    { href: "/admin/ads", label: "Ads" },
-  ] : []),
+    ...(currentUser?.role === "admin" ? [{ href: "/admin", label: "Review", badge: pending.length }] : []),
   ];
 
   const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
@@ -61,10 +61,26 @@ export default function Navbar() {
 
   return (
     <header className="nav" ref={headerRef}>
+      <div className="nav-strip">
+        <div className="container nav-strip-in">
+          <span className="metas">
+            <b>Vol. IV</b>
+            <span>{approved.length} entries</span>
+            <span>{totalViews.toLocaleString()} views</span>
+          </span>
+          <span className="tagline">The cultural almanac of modern slang</span>
+          <span className="edition" suppressHydrationWarning>{edition} edition</span>
+        </div>
+      </div>
+      <div className="nav-main">
       <div className="container">
         <div className="nav-pill">
           <Link href="/" className="brand">
-            <Logo height={44} />
+            <Logo height={40} />
+            <span className="brand-title">
+              <b>Gen Archives</b>
+              <small>The living lexicon</small>
+            </span>
           </Link>
 
           <nav className="nav-links" aria-label="Main" ref={linksRef} style={{ ["--x" as string]: `${slider.x}px`, ["--w" as string]: `${slider.w}px`, ["--o" as string]: slider.o } as CSSProperties}>
@@ -80,6 +96,7 @@ export default function Navbar() {
           <div className="nav-actions">
             {currentUser ? (
               <>
+                <NotificationBell className="notif-desktop" />
                 <span className="user-chip">
                   <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
                   {currentUser.username}
@@ -102,6 +119,8 @@ export default function Navbar() {
               </>
             )}
           </div>
+
+          <NotificationBell className="notif-mobile" />
 
           <button className={`menu-toggle ${open ? "open" : ""}`} aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <span />
@@ -147,6 +166,7 @@ export default function Navbar() {
             )}
           </div>
         </div>
+      </div>
       </div>
     </header>
   );
