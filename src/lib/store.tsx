@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { SEED_SLANGS, SEED_USERS } from "./seed";
-import type { Ad, AdSize, LeaderRow, PlacementMedia, Result, Slang, SubmitInput, User } from "./types";
+import type { Ad, AdSize, AppNotification, LeaderRow, NotificationType, PlacementMedia, Result, Slang, SubmitInput, User } from "./types";
 import { slugify } from "./utils";
 
 /**
@@ -20,12 +20,13 @@ import { slugify } from "./utils";
  * Swap this module for real API calls (FastAPI + Supabase) later — pages only use the hook below.
  */
 
-const STORAGE_KEY = "genz-archives:v1";
-const VIEWED_KEY = "genz-archives:viewed";
+const STORAGE_KEY = "gen-archives:v3";
+const VIEWED_KEY = "gen-archives:viewed";
 
 interface PersistedState {
   users: User[];
   slangs: Slang[];
+  notifications: AppNotification[];
   currentUserId: string | null;
   ads: Ad[];
   adPlacements: Record<string, string>; // zone key → ad id
@@ -49,6 +50,11 @@ interface Store {
   topViewed: LeaderRow[];
   topSubmitters: LeaderRow[];
   leaders: LeaderRow[];
+  /** Notifications for the logged-in user, newest first. */
+  notifications: AppNotification[];
+  unreadCount: number;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
   toasts: Toast[];
   ads: Ad[];
   adPlacements: Record<string, string>;
@@ -83,11 +89,34 @@ const StoreContext = createContext<Store | null>(null);
 const initialState = (): PersistedState => ({
   users: SEED_USERS,
   slangs: SEED_SLANGS,
+  notifications: [],
   currentUserId: null,
   ads: [],
   adPlacements: {},
   placementMedia: {},
 });
+
+/** Build a notification for the author of a slang entry (GA-09). */
+function makeNotification(slang: Slang, type: NotificationType, detail?: string): AppNotification {
+  const copy: Record<NotificationType, { title: string; message: string }> = {
+    submitted: { title: "Submission received", message: `"${slang.word}" is now waiting for admin review.` },
+    approved: { title: "Approved!", message: `"${slang.word}" is now live in the archive.` },
+    rejected: {
+      title: "Needs changes",
+      message: `"${slang.word}" wasn't approved${detail ? `: ${detail}` : "."}`,
+    },
+  };
+  return {
+    id: `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    userId: slang.authorId,
+    slangId: slang.id,
+    slug: slang.slug,
+    type,
+    ...copy[type],
+    createdAt: new Date().toISOString(),
+    read: false,
+  };
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PersistedState>(initialState);
@@ -104,6 +133,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (Array.isArray(parsed.users) && Array.isArray(parsed.slangs)) {
           setState({
             ...parsed,
+            notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
             ads: Array.isArray(parsed.ads) ? parsed.ads : [],
             adPlacements: parsed.adPlacements && typeof parsed.adPlacements === "object" ? parsed.adPlacements : {},
             placementMedia: parsed.placementMedia && typeof parsed.placementMedia === "object" ? parsed.placementMedia : {},
@@ -158,6 +188,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [state.slangs, currentUser],
   );
 
+  const notifications = useMemo(
+    () =>
+      currentUser
+        ? state.notifications.filter((n) => n.userId === currentUser.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        : [],
+    [state.notifications, currentUser],
+  );
+  const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+
+  const markNotificationRead = useCallback((id: string) => {
+    setState((s) => ({ ...s, notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setState((s) => ({
+      ...s,
+      notifications: s.notifications.map((n) => (n.userId === s.currentUserId ? { ...n, read: true } : n)),
+    }));
+  }, []);
+
   // Leaderboards only count approved slang.
   const leaderRows = useMemo<LeaderRow[]>(() => {
     const map = new Map<string, LeaderRow>();
@@ -184,12 +234,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     (email: string, password: string): Result => {
       const user = state.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (!user || user.password !== password) return { ok: false, error: "Mali ang email o password." };
+      if (!user || user.password !== password) return { ok: false, error: "Incorrect email or password." };
       setState((s) => ({ ...s, currentUserId: user.id }));
-      pushToast(`Welcome back, ${user.username}!`);
+      const unread = state.notifications.filter((n) => n.userId === user.id && !n.read).length;
+      pushToast(
+        unread > 0
+          ? `Welcome back, ${user.username}! You have ${unread} new notification${unread === 1 ? "" : "s"}.`
+          : `Welcome back, ${user.username}!`,
+      );
       return { ok: true };
     },
-    [state.users, pushToast],
+    [state.users, state.notifications, pushToast],
   );
 
   const signup = useCallback(
@@ -262,8 +317,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         views: 0,
         createdAt: new Date().toISOString(),
       };
-      setState((s) => ({ ...s, slangs: [slang, ...s.slangs] }));
-      pushToast("Submitted! Naghihintay na ng admin review.");
+      setState((s) => ({
+        ...s,
+        slangs: [slang, ...s.slangs],
+        notifications: [makeNotification(slang, "submitted"), ...s.notifications],
+      }));
+      pushToast("Submitted! Waiting for admin review.");
       return { ok: true };
     },
     [currentUser, validate, pushToast],
@@ -277,8 +336,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "Only your rejected submissions can be resubmitted." };
       const check = validate(input, id);
       if (!check.ok) return check;
+      const resubmitted: Slang = { ...target, slug: slugify(input.word), word: input.word.trim(), status: "pending" };
       setState((s) => ({
         ...s,
+        notifications: [makeNotification(resubmitted, "submitted"), ...s.notifications],
         slangs: s.slangs.map((x) =>
           x.id === id
             ? {
@@ -307,33 +368,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const approve = useCallback(
     (id: string) => {
       if (currentUser?.role !== "admin") return;
+      const target = state.slangs.find((x) => x.id === id);
+      if (!target || target.status === "approved") return;
       setState((s) => ({
         ...s,
+        notifications: [makeNotification(target, "approved"), ...s.notifications],
         slangs: s.slangs.map((x) =>
           x.id === id
             ? { ...x, status: "approved" as const, reviewedAt: new Date().toISOString(), reviewedBy: currentUser.id, rejectionReason: undefined }
             : x,
         ),
       }));
-      pushToast("Approved. Live na sa archive.");
+      pushToast("Approved. It's now live in the archive.");
     },
-    [currentUser, pushToast],
+    [currentUser, state.slangs, pushToast],
   );
 
   const reject = useCallback(
     (id: string, reason: string) => {
       if (currentUser?.role !== "admin") return;
+      const target = state.slangs.find((x) => x.id === id);
+      if (!target || target.status === "rejected") return;
       setState((s) => ({
         ...s,
+        notifications: [makeNotification(target, "rejected", reason.trim()), ...s.notifications],
         slangs: s.slangs.map((x) =>
           x.id === id
             ? { ...x, status: "rejected" as const, reviewedAt: new Date().toISOString(), reviewedBy: currentUser.id, rejectionReason: reason.trim() }
             : x,
         ),
       }));
-      pushToast("Rejected. Makikita ng user ang reason.", "ok");
+      pushToast("Rejected. The user will see the reason.", "ok");
     },
-    [currentUser, pushToast],
+    [currentUser, state.slangs, pushToast],
   );
 
   // Count a view once per browser session per word.
@@ -456,6 +523,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     topViewed,
     topSubmitters,
     leaders: leaderRows,
+    notifications,
+    unreadCount,
+    markNotificationRead,
+    markAllNotificationsRead,
     toasts,
     ads: state.ads,
     adPlacements: state.adPlacements,
