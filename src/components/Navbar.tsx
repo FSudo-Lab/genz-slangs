@@ -29,12 +29,18 @@ export default function Navbar() {
     { href: "/archive", label: "Archive" },
     { href: "/leaderboard", label: "Top 10" },
     ...(currentUser ? [{ href: "/my-submissions", label: "My words" }] : []),
-    ...(currentUser?.role === "admin" ? [{ href: "/admin", label: "Review", badge: pending.length }] : []),
+    ...(currentUser?.role === "admin"
+      ? [
+          { href: "/admin", label: "Review", badge: pending.length },
+          { href: "/admin/ads", label: "Ads" },
+        ]
+      : []),
   ];
 
   const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const activeHref = links.find((l) => isActive(l.href))?.href;
+  // Most specific match wins, so /admin/ads highlights "Ads" rather than "Review".
+  const activeHref = links.filter((l) => isActive(l.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   // Slide the highlighter under the active link (measured once per change, no per-frame work).
   useEffect(() => {
@@ -69,7 +75,7 @@ export default function Navbar() {
           <nav className="nav-links" aria-label="Main" ref={linksRef} style={{ ["--x" as string]: `${slider.x}px`, ["--w" as string]: `${slider.w}px`, ["--o" as string]: slider.o } as CSSProperties}>
             <span className="nav-slider" aria-hidden="true" />
             {links.map((l) => (
-              <Link key={l.href} href={l.href} data-href={l.href} className={`nav-link ${isActive(l.href) ? "active" : ""}`}>
+              <Link key={l.href} href={l.href} data-href={l.href} className={`nav-link ${l.href === activeHref ? "active" : ""}`}>
                 {l.label}
                 {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
               </Link>
@@ -136,7 +142,7 @@ export default function Navbar() {
             </div>
           )}
           {links.map((l) => (
-            <Link key={l.href} href={l.href} className={`nav-link ${isActive(l.href) ? "active" : ""}`}>
+            <Link key={l.href} href={l.href} className={`nav-link ${l.href === activeHref ? "active" : ""}`}>
               {l.label}
               {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
             </Link>

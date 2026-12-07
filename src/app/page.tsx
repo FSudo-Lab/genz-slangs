@@ -6,7 +6,6 @@ import AdSlot from "@/components/AdSlot";
 import CountUp from "@/components/CountUp";
 import SearchBox from "@/components/SearchBox";
 import SlangCard from "@/components/SlangCard";
-import WordField from "@/components/WordField";
 import { useStore } from "@/lib/store";
 
 export default function HomePage() {
@@ -14,7 +13,6 @@ export default function HomePage() {
 
   const byViews = useMemo(() => [...approved].sort((a, b) => b.views - a.views), [approved]);
   const trending = byViews.slice(0, 6);
-  const fieldWords = useMemo(() => byViews.slice(0, 24).map((s) => s.word), [byViews]);
   const totalViews = useMemo(() => approved.reduce((n, s) => n + s.views, 0), [approved]);
   const contributors = useMemo(() => new Set(approved.map((s) => s.authorId)).size, [approved]);
 
@@ -28,22 +26,19 @@ export default function HomePage() {
   return (
     <>
       <div className="hero-wrap">
-        <WordField words={fieldWords} />
         <section className="container hero">
-          <div>
+          <div className="hero-main">
+            <span className="kicker">Index of contemporary vernacular</span>
             <h1 className="hero-title">
               <span className="line">
                 <span>Gen Z slang,</span>
               </span>
               <span className="line">
-                <span>explained.</span>
+                <span><em>documented.</em></span>
               </span>
             </h1>
-            <svg className="squiggle" viewBox="0 0 460 20" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M4 12 C 40 2, 70 22, 110 11 S 180 2, 220 12 S 290 22, 330 11 S 400 3, 440 12" />
-            </svg>
             <p className="hero-sub">
-              Look up what your feed keeps saying. Every word has a meaning, an example, and an admin check. No account needed to browse.
+              An editorial record of what your feed keeps saying. Every word has a plain-English meaning, a real example, and an admin check. No account needed to browse.
             </p>
             <SearchBox />
             <div className="hero-actions">
@@ -71,19 +66,21 @@ export default function HomePage() {
           </div>
 
           {wotd && (
+            <div className="hero-aside">
             <Link href={`/word/${wotd.slug}`} className="wotd">
-              <small>Word of the day</small>
+              <small><span>Word of the day</span><span>{wotd.views.toLocaleString()} views</span></small>
               <h3>{wotd.word}</h3>
               <p>{wotd.meaning}</p>
               <span className="go">
                 See how it&apos;s used <span>→</span>
               </span>
             </Link>
+            </div>
           )}
         </section>
       </div>
 
-      <div className="ad-wrap" data-ad-zone="home:hero-bottom">
+      <div className="container ad-wrap" data-ad-zone="home:hero-bottom">
         <AdSlot zone="home:hero-bottom" />
       </div>
 
