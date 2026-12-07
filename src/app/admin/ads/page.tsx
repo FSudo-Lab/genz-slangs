@@ -9,6 +9,7 @@ import { saveAdMedia, useAdMediaUrl } from "@/lib/adMedia";
 import { adRunStatus, adWindow, todayISO } from "@/lib/adSchedule";
 import { AD_ZONES, getZone } from "@/lib/adZones";
 import { toSafeUrl } from "@/lib/utils";
+import { validateForPublish, type PublishIssue } from "@/lib/adValidation";
 import type { PageId } from "@/lib/adZones";
 
 // ── Icons ──────────────────────────────────────────────────────────────────
@@ -490,6 +491,7 @@ export default function AdminAdsPage() {
     adId: string; creativeId: string; file: File; previewUrl: string; mediaType: "image" | "video";
   } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [publishIssues, setPublishIssues] = useState<PublishIssue[] | null>(null);
   const [hasUnsaved, setHasUnsaved] = useState(false);
 
   const [selectedZoneKey, setSelectedZoneKey] = useState<string | null>(null);
@@ -570,7 +572,9 @@ export default function AdminAdsPage() {
   }, [uploadModal, patchCreative, reload, storePushToast, closeUpload]);
 
   useEffect(() => {
-    if (ready && (!currentUser || currentUser.role !== "admin")) router.replace("/admin");
+    // Logged out (e.g. just logged out from this page): go home. Signed in but not an admin: the /admin gate explains.
+    if (ready && !currentUser) router.replace("/");
+    else if (ready && currentUser?.role !== "admin") router.replace("/admin");
   }, [ready, currentUser, router]);
 
   useEffect(() => {
@@ -591,10 +595,24 @@ export default function AdminAdsPage() {
     setTimeout(() => setToast(null), 3800);
   };
 
-  const handleSave = () => {
+  const doPublish = () => {
     publishPlacements();
     reload();
+    setPublishIssues(null);
     pushToast("Changes published!");
+  };
+
+  // Check the draft first: errors block, warnings ask for a second look.
+  const handleSave = () => {
+    if (!hasUnsaved) { pushToast("Nothing to publish. The live site already matches your draft."); return; }
+    const issues = validateForPublish(ads, adPlacements);
+    if (issues.length === 0) doPublish();
+    else setPublishIssues(issues);
+  };
+
+  const fixIssue = (adId: string) => {
+    setPublishIssues(null);
+    openAdEditor(adId);
   };
 
   const handleCreate = () => {
@@ -1301,6 +1319,37 @@ export default function AdminAdsPage() {
       </div>{/* am-workspace */}
 
       {/* Modals */}
+      {publishIssues && typeof document !== "undefined" && (() => {
+        const errors = publishIssues.filter((i) => i.level === "error");
+        const warnings = publishIssues.filter((i) => i.level === "warning");
+        return createPortal(
+          <div className="am-modal-bg" onClick={() => setPublishIssues(null)}>
+            <div className="am-modal am-publish-modal" role="dialog" aria-modal="true" aria-labelledby="am-pub-title" onClick={(e) => e.stopPropagation()}>
+              <h2 id="am-pub-title">{errors.length ? "Fix these before publishing" : "Publish with warnings?"}</h2>
+              <p>
+                {errors.length
+                  ? `${errors.length} problem${errors.length === 1 ? "" : "s"} would show broken ads on the live site.`
+                  : "Nothing is broken, but check these first."}
+              </p>
+              <ul className="am-issues">
+                {[...errors, ...warnings].map((i, n) => (
+                  <li key={n} className={`am-issue am-issue--${i.level}`}>
+                    <span className="am-issue-tag">{i.level === "error" ? "Fix" : "Heads up"}</span>
+                    <span className="am-issue-text"><b>{i.adName}:</b> {i.message}</span>
+                    <button className="am-issue-go" onClick={() => fixIssue(i.adId)}>Open</button>
+                  </li>
+                ))}
+              </ul>
+              <div className="am-modal-actions">
+                {errors.length === 0 && <button className="btn btn-primary" onClick={doPublish}>Publish anyway</button>}
+                <button className="btn btn-line" onClick={() => setPublishIssues(null)}>{errors.length ? "Close" : "Go back"}</button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        );
+      })()}
+
       {dangerId && dangerZone && typeof document !== "undefined" && createPortal(
         <div className="am-modal-bg" onClick={() => { setDangerId(null); setDangerZone(null); setDragId(null); }}>
           <div className="am-modal" onClick={(e) => e.stopPropagation()}>

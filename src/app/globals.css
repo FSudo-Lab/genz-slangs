@@ -902,3 +902,16 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .am-upload-label--sm { padding: 8px 12px; }
 .am-add-creative { width: 100%; margin-top: 10px; min-height: 44px; border: 1px dashed var(--ink); background: var(--paper); color: var(--ink); font-family: var(--mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
 .am-add-creative:hover { border-color: var(--accent); color: var(--accent); }
+
+/* publish validation dialog */
+.am-publish-modal { max-width: 520px; width: calc(100vw - 32px); max-height: 85vh; overflow-y: auto; }
+.am-issues { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.am-issue { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-left-width: 3px; background: var(--bg); font-size: 0.86rem; }
+.am-issue--error { border-left-color: var(--bad); }
+.am-issue--warning { border-left-color: var(--caution); }
+.am-issue-tag { flex-shrink: 0; min-width: 62px; font-family: var(--mono); font-size: 0.6rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; padding-top: 3px; }
+.am-issue--error .am-issue-tag { color: var(--bad); }
+.am-issue--warning .am-issue-tag { color: var(--caution); }
+.am-issue-text { flex: 1; min-width: 0; }
+.am-issue-go { flex-shrink: 0; min-height: 32px; padding: 0 10px; border: 1px solid var(--ink); background: var(--paper); font-family: var(--mono); font-size: 0.64rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+.am-issue-go:hover { background: var(--ink); color: var(--paper); }
