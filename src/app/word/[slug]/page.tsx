@@ -34,7 +34,10 @@ export default function WordPage() {
     return (
       <div className="container section">
         <div className="empty">
-          <span className="big">🫥</span>
+          <svg className="empty-ico" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5M8.5 8.5l5 5M13.5 8.5l-5 5" />
+          </svg>
           <h2>Word not found</h2>
           <p style={{ marginBottom: 20 }}>It isn&apos;t in the archive yet, or an admin hasn&apos;t approved it.</p>
           <Link href="/archive" className="btn btn-primary">
@@ -45,7 +48,14 @@ export default function WordPage() {
     );
 
   const author = getUser(slang.authorId);
-  const related = approved.filter((s) => s.category === slang.category && s.id !== slang.id).slice(0, 5);
+  const explicitRelated = (slang.relatedIds ?? [])
+    .map((rid) => approved.find((s) => s.id === rid && s.id !== slang.id))
+    .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  const explicitSet = new Set(explicitRelated.map((s) => s.id));
+  const fallbackRelated = approved.filter(
+    (s) => s.category === slang.category && s.id !== slang.id && !explicitSet.has(s.id),
+  );
+  const related = [...explicitRelated, ...fallbackRelated].slice(0, 5);
   const i = sorted.findIndex((s) => s.id === slang.id);
   const prev = sorted[(i - 1 + sorted.length) % sorted.length];
   const next = sorted[(i + 1) % sorted.length];
@@ -83,7 +93,11 @@ export default function WordPage() {
         <p className="meaning">{slang.meaning}</p>
         <div className="actions">
           <button className="btn btn-primary btn-sm" onClick={listen}>
-            🔊 Listen
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5z" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+            </svg>
+            Listen
           </button>
           <button className="btn btn-ghost btn-sm" onClick={() => copy("def")}>
             {copied === "def" ? "Copied" : "Copy definition"}
@@ -153,7 +167,9 @@ export default function WordPage() {
 
       {related.length > 0 && (
         <div style={{ marginTop: 44 }}>
-          <h2 style={{ fontSize: "2rem", marginBottom: 16 }}>More in {slang.category}</h2>
+          <h2 style={{ fontSize: "2rem", marginBottom: 16 }}>
+            {explicitRelated.length > 0 ? "Related words" : `More in ${slang.category}`}
+          </h2>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             {related.map((r) => (
               <Link key={r.id} href={`/word/${r.slug}`} className="chip">

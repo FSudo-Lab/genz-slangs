@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import Guard from "@/components/Guard";
+import SearchBar from "@/components/SearchBar";
 import StatusBadge from "@/components/StatusBadge";
 import SubmitForm from "@/components/SubmitForm";
 import { useStore } from "@/lib/store";
@@ -35,9 +36,15 @@ function Content() {
   const { mySubmissions, resubmit } = useStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
 
   const count = (s: SlangStatus) => mySubmissions.filter((x) => x.status === s).length;
-  const list = filter === "all" ? mySubmissions : mySubmissions.filter((s) => s.status === filter);
+  const term = q.trim().toLowerCase();
+  const list = mySubmissions.filter(
+    (s) =>
+      (filter === "all" || s.status === filter) &&
+      (!term || s.word.toLowerCase().includes(term) || s.meaning.toLowerCase().includes(term) || s.category.toLowerCase().includes(term)),
+  );
   const editing = mySubmissions.find((s) => s.id === editingId);
   const totalViews = mySubmissions.filter((s) => s.status === "approved").reduce((n, s) => n + s.views, 0);
 
@@ -60,6 +67,10 @@ function Content() {
         </Link>
       </div>
 
+      {mySubmissions.length > 0 && (
+        <SearchBar value={q} onChange={setQ} placeholder="Search your words, meanings, or categories" label="Search my words" />
+      )}
+
       <div className="filters" role="group" aria-label="Filter by status">
         {pills.map((p) => (
           <button key={p.id} className={`fpill ${filter === p.id ? "on" : ""}`} onClick={() => setFilter(p.id)} aria-pressed={filter === p.id}>
@@ -71,7 +82,11 @@ function Content() {
 
       {mySubmissions.length === 0 ? (
         <div className="empty">
-          <span className="big">✍️</span>
+          <svg className="empty-ico" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true">
+            <path d="M14 3H6v18h12V7z" />
+            <path d="M14 3v4h4" />
+            <path d="M9 12h6M9 16h4" />
+          </svg>
           <h2>Nothing submitted yet</h2>
           <p style={{ marginBottom: 20 }}>Add the first word you know the archive is missing.</p>
           <Link href="/submit" className="btn btn-primary">
@@ -80,7 +95,7 @@ function Content() {
         </div>
       ) : list.length === 0 ? (
         <div className="empty">
-          <p>No words with this status.</p>
+          <p>{term ? <>No words match &ldquo;{q.trim()}&rdquo;.</> : "No words with this status."}</p>
         </div>
       ) : (
         <div className="sub-list">
@@ -129,7 +144,7 @@ function Content() {
               Fix what the admin pointed out, then send it back for review.
             </p>
             <SubmitForm
-              initial={{ word: editing.word, meaning: editing.meaning, example: editing.example, origin: editing.origin, category: editing.category }}
+              initial={{ word: editing.word, meaning: editing.meaning, example: editing.example, origin: editing.origin, category: editing.category, relatedIds: editing.relatedIds ?? [] }}
               ignoreId={editing.id}
               submitLabel="Resubmit"
               onCancel={() => setEditingId(null)}

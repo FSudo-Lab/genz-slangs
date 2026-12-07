@@ -1,14 +1,15 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
-import { CATEGORIES, type Result, type SubmitInput } from "@/lib/types";
+import { CATEGORIES, type Result, type Slang, type SubmitInput } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 
-const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "Vibes" };
+const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "Vibes", relatedIds: [] };
+const MAX_RELATED = 5;
 
-/** Submission form with live duplicate check and counters. Reports every change via onChange (for the live preview). */
+/** Submission form with live duplicate check, related-word links, and counters. Reports every change via onChange (for the live preview). */
 export default function SubmitForm({
   initial,
   ignoreId,
@@ -24,11 +25,16 @@ export default function SubmitForm({
   onCancel?: () => void;
   onChange?: (v: SubmitInput) => void;
 }) {
-  const { slangs } = useStore();
-  const [values, setValues] = useState<SubmitInput>(initial ?? EMPTY);
+  const { slangs, approved } = useStore();
+  const [values, setValues] = useState<SubmitInput>(() => ({
+    ...(initial ?? EMPTY),
+    relatedIds: initial?.relatedIds ?? [],
+  }));
+  const [relQuery, setRelQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   useEffect(() => onChange?.(values), [values]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -46,8 +52,54 @@ export default function SubmitForm({
       ? { cls: "good", text: "Nobody has submitted this yet." }
       : { cls: "", text: "The word or phrase, as people write it." };
 
+  const chosenIds = useMemo(() => values.relatedIds ?? [], [values.relatedIds]);
+  const chosenSlangs = useMemo(
+    () => chosenIds.map((id) => approved.find((s) => s.id === id)).filter((s): s is Slang => Boolean(s)),
+    [chosenIds, approved],
+  );
+  const relOptions = useMemo(() => {
+    const q = relQuery.trim().toLowerCase();
+    if (!q || chosenIds.length >= MAX_RELATED) return [];
+    const chosenSet = new Set(chosenIds);
+    return approved
+      .filter(
+        (s) =>
+          s.id !== ignoreId &&
+          !chosenSet.has(s.id) &&
+          (s.word.toLowerCase().includes(q) || s.category.toLowerCase().includes(q)),
+      )
+      .sort((a, b) => a.word.localeCompare(b.word))
+      .slice(0, 6);
+  }, [relQuery, approved, chosenIds, ignoreId]);
+
+  const addRelated = (id: string) => {
+    if (chosenIds.length >= MAX_RELATED || chosenIds.includes(id)) return;
+    set("relatedIds", [...chosenIds, id]);
+    setRelQuery("");
+  };
+
+  const removeRelated = (id: string) => {
+    set("relatedIds", chosenIds.filter((x) => x !== id));
+  };
+
+  const fail = (msg: string) => {
+    setError(msg);
+    setErrKey((k) => k + 1);
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    const word = values.word.trim();
+    if (word.length < 2) return fail("Word must be at least 2 characters.");
+    if (word.length > 40) return fail("Word is too long (max 40).");
+    if (!slugify(word)) return fail("Word must contain letters or numbers.");
+    if (dup) {
+      return fail(dup.status === "approved" ? "That word is already in the archive." : "That word is already waiting for review.");
+    }
+    if (values.meaning.trim().length < 10) return fail("Meaning needs at least 10 characters.");
+    if (values.example.trim().length < 5) return fail("Add an example sentence (at least 5 characters).");
+    setError(null);
     setConfirming(true);
   };
 
@@ -55,11 +107,13 @@ export default function SubmitForm({
     setConfirming(false);
     const res = onSubmit(values);
     if (!res.ok) {
-      setError(res.error ?? "Something went wrong. Try again.");
-      setErrKey((k) => k + 1);
+      fail(res.error ?? "Something went wrong. Try again.");
     } else {
       setError(null);
-      if (!initial) setValues(EMPTY);
+      if (!initial) {
+        setValues(EMPTY);
+        setRelQuery("");
+      }
     }
   };
 
@@ -82,7 +136,7 @@ export default function SubmitForm({
   return (
     <>
     {confirmModal}
-    <form className="form" onSubmit={handleSubmit} noValidate>
+    <form ref={formRef} className="form" onSubmit={handleSubmit} noValidate>
       {error && (
         <div className="form-error" key={errKey} role="alert">
           {error}
@@ -131,7 +185,54 @@ export default function SubmitForm({
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <div className="field">
+        <label htmlFor="related-search">Connect to other slang words (optional)</label>
+        {chosenSlangs.length > 0 && (
+          <ul className="rel-chosen" aria-label="Connected slang words">
+            {chosenSlangs.map((s) => (
+              <li key={s.id}>
+                <span>{s.word}</span>
+                <button type="button" onClick={() => removeRelated(s.id)} aria-label={`Remove ${s.word}`}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="square" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <input
+          id="related-search"
+          value={relQuery}
+          disabled={chosenIds.length >= MAX_RELATED}
+          placeholder={chosenIds.length >= MAX_RELATED ? "Up to 5 connected words reached" : "Search approved words to connect, e.g. rizz, aura…"}
+          onChange={(e) => setRelQuery(e.target.value)}
+        />
+        {relQuery.trim() && chosenIds.length < MAX_RELATED && (
+          relOptions.length > 0 ? (
+            <ul className="rel-options" role="listbox" aria-label="Matching approved words">
+              {relOptions.map((s) => (
+                <li key={s.id}>
+                  <button type="button" onClick={() => addRelated(s.id)}>
+                    <b>{s.word}</b>
+                    <span>{s.category}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="hint">
+              <span>No matching approved words found.</span>
+            </div>
+          )
+        )}
+        <div className="hint">
+          <span>Link synonyms, related vibes, or sister slang.</span>
+          <span>{chosenIds.length}/{MAX_RELATED}</span>
+        </div>
+      </div>
+
+      <div className="form-actions">
         <button className="btn btn-ink" type="submit" disabled={!!dup}>
           {submitLabel}
         </button>

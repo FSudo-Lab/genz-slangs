@@ -5,12 +5,15 @@ import { useState } from "react";
 import Guard from "@/components/Guard";
 import SubmitForm from "@/components/SubmitForm";
 import { useStore } from "@/lib/store";
-import type { SubmitInput } from "@/lib/types";
+import type { Slang, SubmitInput } from "@/lib/types";
 
 export default function SubmitPage() {
-  const { submit, currentUser } = useStore();
+  const { submit, currentUser, approved } = useStore();
   const router = useRouter();
-  const [draft, setDraft] = useState<SubmitInput>({ word: "", meaning: "", example: "", origin: "", category: "Vibes" });
+  const [draft, setDraft] = useState<SubmitInput>({ word: "", meaning: "", example: "", origin: "", category: "Vibes", relatedIds: [] });
+  const connected = (draft.relatedIds ?? [])
+    .map((id) => approved.find((s) => s.id === id))
+    .filter((s): s is Slang => Boolean(s));
 
   return (
     <Guard>
@@ -42,6 +45,18 @@ export default function SubmitPage() {
                   {draft.meaning || "Your meaning shows up here as you type."}
                 </p>
                 {draft.example && <div className="eg">“{draft.example}”</div>}
+                {connected.length > 0 && (
+                  <div className="preview-rel">
+                    <span className="preview-rel-lbl">Connected</span>
+                    <div className="preview-rel-list">
+                      {connected.map((s) => (
+                        <span key={s.id} className="preview-rel-chip">
+                          {s.word}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="card-foot">
                   <span>by {currentUser?.username}</span>
                   <span className="badge badge-pending">In review</span>
