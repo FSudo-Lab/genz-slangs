@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import AdSlot from "@/components/AdSlot";
 import CountUp from "@/components/CountUp";
 import SearchBox from "@/components/SearchBox";
 import SlangCard from "@/components/SlangCard";
@@ -79,6 +80,10 @@ export default function HomePage() {
         </section>
       </div>
 
+      <div className="container ad-wrap" data-ad-zone="home:hero-bottom">
+        <AdSlot zone="home:hero-bottom" />
+      </div>
+
       <section className="container section">
         <div className="section-head">
           <h2>Trending right now</h2>
@@ -92,6 +97,10 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      <div className="container ad-wrap" data-ad-zone="home:after-trending">
+        <AdSlot zone="home:after-trending" />
+      </div>
 
       <section className="container section">
         <div className="section-head">
@@ -112,6 +121,10 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <div className="container ad-wrap" data-ad-zone="home:after-steps">
+        <AdSlot zone="home:after-steps" />
+      </div>
 
       <section className="container section">
         <div className="section-head">
@@ -136,6 +149,10 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      <div className="container ad-wrap" data-ad-zone="home:above-cta">
+        <AdSlot zone="home:above-cta" />
+      </div>
 
       <section className="container">
         <div className="cta-band">
