@@ -1,3 +1,5 @@
+import type { AdSize } from "./types";
+
 export type ZoneRisk = "safe" | "caution" | "danger";
 export type PageId = "home" | "archive" | "word" | "leaderboard";
 
@@ -80,4 +82,9 @@ export const PAGE_WIREFRAMES: Record<PageId, WireframeBlock[]> = {
 
 export function getZone(key: string): AdZone | undefined {
   return AD_ZONES.find((z) => z.key === key);
+}
+
+/** Every slot is always on the page. With no live ad it shows the "Put Your Ad Here" placeholder at this size. */
+export function defaultSlotSize(zoneKey: string): AdSize {
+  return zoneKey === "archive:sidebar" ? "rectangle" : "leaderboard";
 }

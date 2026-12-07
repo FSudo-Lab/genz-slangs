@@ -21,7 +21,10 @@ export default function SlangCard({ slang, q }: { slang: Slang; q?: string }) {
     <Link href={`/word/${slang.slug}`} className="card slang-card">
       <div className="sc-head">
         <span className={`tag ${slang.category}`}>{slang.category}</span>
-        <span className="views">👁 {formatNumber(slang.views)}</span>
+        <span className="views">
+          <span className="v-ico" aria-hidden="true">👁</span> {formatNumber(slang.views)}
+          <span className="v-lbl"> views</span>
+        </span>
       </div>
       <h3>
         <Highlight text={slang.word} q={q} />

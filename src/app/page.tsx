@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
+import AdSlot from "@/components/AdSlot";
 import CountUp from "@/components/CountUp";
 import SearchBox from "@/components/SearchBox";
 import SlangCard from "@/components/SlangCard";
 import { useStore } from "@/lib/store";
 
 export default function HomePage() {
-  const { approved, topViewed, getUser } = useStore();
+  const { approved, currentUser, topViewed } = useStore();
 
   const byViews = useMemo(() => [...approved].sort((a, b) => b.views - a.views), [approved]);
   const trending = byViews.slice(0, 6);
@@ -21,10 +22,6 @@ export default function HomePage() {
     const sorted = [...approved].sort((a, b) => a.slug.localeCompare(b.slug));
     return sorted[Math.floor(Date.now() / 86_400_000) % sorted.length];
   }, [approved]);
-  const wotdAuthor = wotd ? getUser(wotd.authorId) : undefined;
-  const wotdDate = wotd
-    ? new Date(wotd.createdAt).toLocaleDateString("en-US", { month: "short", day: "2-digit" }).toUpperCase()
-    : "";
 
   return (
     <>
@@ -70,35 +67,21 @@ export default function HomePage() {
 
           {wotd && (
             <div className="hero-aside">
-              <Link href={`/word/${wotd.slug}`} className="wotd">
-                <div className="wotd-head">
-                  <span className="wotd-kicker">Word of the day</span>
-                  <span className="wotd-stats">
-                    {wotdDate} · {wotd.views.toLocaleString()} views
-                  </span>
-                </div>
-                <div className="wotd-word-wrap">
-                  <h3>{wotd.word}</h3>
-                  <span className="wotd-cat">{wotd.category}</span>
-                </div>
-                <p className="wotd-meaning">{wotd.meaning}</p>
-                {wotd.example && (
-                  <blockquote className="wotd-example">
-                    “{wotd.example}”
-                  </blockquote>
-                )}
-                <div className="wotd-foot">
-                  <span className="wotd-author">
-                    {wotdAuthor ? `Submitted by @${wotdAuthor.username}` : "Verified entry"}
-                  </span>
-                  <span className="go">
-                    See how it&apos;s used <span>→</span>
-                  </span>
-                </div>
-              </Link>
+            <Link href={`/word/${wotd.slug}`} className="wotd">
+              <small><span>Word of the day</span><span>{wotd.views.toLocaleString()} views</span></small>
+              <h3>{wotd.word}</h3>
+              <p>{wotd.meaning}</p>
+              <span className="go">
+                See how it&apos;s used <span>→</span>
+              </span>
+            </Link>
             </div>
           )}
         </section>
+      </div>
+
+      <div className="container ad-wrap" data-ad-zone="home:hero-bottom">
+        <AdSlot zone="home:hero-bottom" />
       </div>
 
       <section className="container section">
@@ -108,12 +91,16 @@ export default function HomePage() {
             See all {approved.length} words
           </Link>
         </div>
-        <div className="dict-grid cols-3">
+        <div className="grid">
           {trending.map((s) => (
             <SlangCard key={s.id} slang={s} />
           ))}
         </div>
       </section>
+
+      <div className="container ad-wrap" data-ad-zone="home:after-trending">
+        <AdSlot zone="home:after-trending" />
+      </div>
 
       <section className="container section">
         <div className="section-head">
@@ -134,6 +121,10 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <div className="container ad-wrap" data-ad-zone="home:after-steps">
+        <AdSlot zone="home:after-steps" />
+      </div>
 
       <section className="container section">
         <div className="section-head">
@@ -158,6 +149,10 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      <div className="container ad-wrap" data-ad-zone="home:above-cta">
+        <AdSlot zone="home:above-cta" />
+      </div>
 
       <section className="container">
         <div className="cta-band">
