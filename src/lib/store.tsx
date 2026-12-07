@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { SEED_SLANGS, SEED_USERS } from "./seed";
+import { CATEGORIES } from "./types";
 import type { Ad, AdSize, AppNotification, LeaderRow, NotificationType, Result, Slang, SubmitInput, User } from "./types";
 import { slugify } from "./utils";
 import { isAdLive } from "./adSchedule";
@@ -72,7 +73,7 @@ interface Store {
   logout: () => void;
   submit: (input: SubmitInput) => Result;
   resubmit: (id: string, input: SubmitInput) => Result;
-  approve: (id: string) => void;
+  approve: (id: string) => Result;
   reject: (id: string, reason: string) => void;
   recordView: (id: string) => void;
   resetDemo: () => void;
@@ -168,8 +169,8 @@ function makeNotification(slang: Slang, type: NotificationType, detail?: string)
     submitted: { title: "Submission received", message: `"${slang.word}" is now waiting for admin review.` },
     approved: { title: "Approved!", message: `"${slang.word}" is now live in the archive.` },
     rejected: {
-      title: "Needs changes",
-      message: `"${slang.word}" wasn't approved${detail ? `: ${detail}` : "."}`,
+      title: "Rejected",
+      message: `"${slang.word}" was rejected${detail ? `: ${detail}` : "."}`,
     },
   };
   return {
@@ -441,10 +442,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const approve = useCallback(
-    (id: string) => {
-      if (currentUser?.role !== "admin") return;
+    (id: string): Result => {
+      if (currentUser?.role !== "admin") return { ok: false, error: "Only admins can approve words." };
       const target = state.slangs.find((x) => x.id === id);
-      if (!target || target.status === "approved") return;
+      if (!target) return { ok: false, error: "That word no longer exists." };
+      if (target.status === "approved") return { ok: false, error: "That word is already approved." };
+      // Same content rules as submitting, plus a check that it won't clash with a word already live.
+      const check = validate(
+        { word: target.word, meaning: target.meaning, example: target.example, origin: target.origin, category: target.category },
+        id,
+      );
+      if (!check.ok) return check;
+      if (!CATEGORIES.includes(target.category)) return { ok: false, error: "Pick a valid category before approving." };
+      if (state.slangs.some((x) => x.id !== id && x.status === "approved" && x.slug === slugify(target.word)))
+        return { ok: false, error: "A word with the same spelling is already live in the archive." };
       setState((s) => ({
         ...s,
         notifications: [makeNotification(target, "approved"), ...s.notifications],
@@ -455,8 +466,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       }));
       pushToast("Approved. It's now live in the archive.");
+      return { ok: true };
     },
-    [currentUser, state.slangs, pushToast],
+    [currentUser, state.slangs, validate, pushToast],
   );
 
   const reject = useCallback(

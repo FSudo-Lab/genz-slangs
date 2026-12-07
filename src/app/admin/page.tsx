@@ -17,13 +17,27 @@ const TEMPLATES = [
 
 function Content() {
   const { pending, approved, slangs, getUser, approve, reject } = useStore();
-  const [tab, setTab] = useState<"pending" | "reviewed">("pending");
+  const [tab, setTab] = useState<"pending" | "rejected" | "reviewed">("pending");
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [approveErrors, setApproveErrors] = useState<Record<string, string>>({});
 
-  const rejected = slangs.filter((s) => s.status === "rejected");
+  const handleApprove = (id: string) => {
+    const res = approve(id);
+    setApproveErrors((prev) => {
+      const next = { ...prev };
+      if (res.ok) delete next[id];
+      else next[id] = res.error ?? "Couldn't approve this word.";
+      return next;
+    });
+  };
+
+  const rejected = useMemo(
+    () => slangs.filter((s) => s.status === "rejected").sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? "")),
+    [slangs],
+  );
   const reviewed = useMemo(
     () => slangs.filter((s) => s.status !== "pending").sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? "")).slice(0, 20),
     [slangs],
@@ -37,6 +51,8 @@ function Content() {
     (getUser(s.authorId)?.username.toLowerCase().includes(term) ?? false);
   const shownPending = pending.filter(matches);
   const shownReviewed = reviewed.filter(matches);
+  const shownRejected = rejected.filter(matches);
+  const listShown = tab === "rejected" ? shownRejected : shownReviewed;
   const noMatch = (
     <div className="empty">
       <p>No words match &ldquo;{q.trim()}&rdquo;.</p>
@@ -72,6 +88,9 @@ function Content() {
         <button role="tab" aria-selected={tab === "pending"} className={`fpill ${tab === "pending" ? "on" : ""}`} onClick={() => setTab("pending")}>
           Waiting<b>{pending.length}</b>
         </button>
+        <button role="tab" aria-selected={tab === "rejected"} className={`fpill ${tab === "rejected" ? "on" : ""}`} onClick={() => setTab("rejected")}>
+          Rejected<b>{rejected.length}</b>
+        </button>
         <button role="tab" aria-selected={tab === "reviewed"} className={`fpill ${tab === "reviewed" ? "on" : ""}`} onClick={() => setTab("reviewed")}>
           Recently reviewed<b>{reviewed.length}</b>
         </button>
@@ -80,8 +99,8 @@ function Content() {
       <SearchBar
         value={q}
         onChange={setQ}
-        placeholder={tab === "pending" ? "Search waiting words, meanings, or authors" : "Search reviewed words, meanings, or authors"}
-        label={tab === "pending" ? "Search waiting words" : "Search recently reviewed words"}
+        placeholder={`Search ${tab === "pending" ? "waiting" : tab === "rejected" ? "rejected" : "reviewed"} words, meanings, or authors`}
+        label={tab === "pending" ? "Search waiting words" : tab === "rejected" ? "Search rejected words" : "Search recently reviewed words"}
       />
 
       {tab === "pending" ? (
@@ -116,8 +135,9 @@ function Content() {
                   <p className="sub-meta">
                     by {author?.username ?? "unknown"}, {timeAgo(s.createdAt)}
                   </p>
+                  {approveErrors[s.id] && <div className="form-error" role="alert" style={{ marginTop: 12 }}>Can't approve yet: {approveErrors[s.id]}</div>}
                   <div className="sub-actions">
-                    <button className="btn btn-ok btn-sm" onClick={() => approve(s.id)}>
+                    <button className="btn btn-ok btn-sm" onClick={() => handleApprove(s.id)}>
                       Approve
                     </button>
                     <button className="btn btn-danger btn-sm" onClick={() => setRejectingId(s.id)}>
@@ -129,11 +149,16 @@ function Content() {
             })}
           </div>
         )
-      ) : shownReviewed.length === 0 && term ? (
+      ) : listShown.length === 0 && term ? (
         noMatch
+      ) : listShown.length === 0 ? (
+        <div className="empty">
+          <h2>{tab === "rejected" ? "No rejected words" : "Nothing reviewed yet"}</h2>
+          <p>{tab === "rejected" ? "Words you reject will be listed here with the reason." : "Approved and rejected words will show up here."}</p>
+        </div>
       ) : (
         <div className="sub-list">
-          {shownReviewed.map((s) => (
+          {listShown.map((s) => (
             <div key={s.id} className="sub-item" data-s={s.status}>
               <div className="sub-top">
                 <h3>{s.word}</h3>
