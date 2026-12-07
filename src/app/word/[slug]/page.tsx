@@ -34,7 +34,10 @@ export default function WordPage() {
     return (
       <div className="container section">
         <div className="empty">
-          <span className="big">🫥</span>
+          <svg className="empty-ico" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5M8.5 8.5l5 5M13.5 8.5l-5 5" />
+          </svg>
           <h2>Word not found</h2>
           <p style={{ marginBottom: 20 }}>It isn&apos;t in the archive yet, or an admin hasn&apos;t approved it.</p>
           <Link href="/archive" className="btn btn-primary">
@@ -83,7 +86,11 @@ export default function WordPage() {
         <p className="meaning">{slang.meaning}</p>
         <div className="actions">
           <button className="btn btn-primary btn-sm" onClick={listen}>
-            🔊 Listen
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5z" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+            </svg>
+            Listen
           </button>
           <button className="btn btn-ghost btn-sm" onClick={() => copy("def")}>
             {copied === "def" ? "Copied" : "Copy definition"}

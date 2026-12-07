@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Guard from "@/components/Guard";
+import SearchBar from "@/components/SearchBar";
 import StatusBadge from "@/components/StatusBadge";
 import { useStore } from "@/lib/store";
 import { timeAgo } from "@/lib/utils";
@@ -20,11 +21,26 @@ function Content() {
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState("");
 
   const rejected = slangs.filter((s) => s.status === "rejected");
   const reviewed = useMemo(
     () => slangs.filter((s) => s.status !== "pending").sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? "")).slice(0, 20),
     [slangs],
+  );
+  const term = q.trim().toLowerCase();
+  const matches = (s: (typeof slangs)[number]) =>
+    !term ||
+    s.word.toLowerCase().includes(term) ||
+    s.meaning.toLowerCase().includes(term) ||
+    s.category.toLowerCase().includes(term) ||
+    (getUser(s.authorId)?.username.toLowerCase().includes(term) ?? false);
+  const shownPending = pending.filter(matches);
+  const shownReviewed = reviewed.filter(matches);
+  const noMatch = (
+    <div className="empty">
+      <p>No words match &ldquo;{q.trim()}&rdquo;.</p>
+    </div>
   );
   const target = pending.find((s) => s.id === rejectingId);
 
@@ -61,16 +77,28 @@ function Content() {
         </button>
       </div>
 
+      <SearchBar
+        value={q}
+        onChange={setQ}
+        placeholder={tab === "pending" ? "Search waiting words, meanings, or authors" : "Search reviewed words, meanings, or authors"}
+        label={tab === "pending" ? "Search waiting words" : "Search recently reviewed words"}
+      />
+
       {tab === "pending" ? (
         pending.length === 0 ? (
           <div className="empty">
-            <span className="big">🎉</span>
+            <svg className="empty-ico" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m8.5 12.5 2.5 2.5 5-5.5" />
+            </svg>
             <h2>Queue is clear</h2>
             <p>Nothing is waiting for review.</p>
           </div>
+        ) : shownPending.length === 0 ? (
+          noMatch
         ) : (
           <div className="sub-list">
-            {pending.map((s, i) => {
+            {shownPending.map((s, i) => {
               const author = getUser(s.authorId);
               return (
                 <div key={s.id} className="sub-item" data-s="pending" style={{ animationDelay: `${i * 50}ms` }}>
@@ -104,9 +132,11 @@ function Content() {
             })}
           </div>
         )
+      ) : shownReviewed.length === 0 && term ? (
+        noMatch
       ) : (
         <div className="sub-list">
-          {reviewed.map((s) => (
+          {shownReviewed.map((s) => (
             <div key={s.id} className="sub-item" data-s={s.status}>
               <div className="sub-top">
                 <h3>{s.word}</h3>

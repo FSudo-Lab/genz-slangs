@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useStore } from "@/lib/store";
 import type { Slang } from "@/lib/types";
 import { formatNumber } from "@/lib/utils";
 
@@ -16,18 +19,43 @@ function Highlight({ text, q }: { text: string; q?: string }) {
   );
 }
 
+function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { month: "short", day: "2-digit" }).toUpperCase();
+}
+
 export default function SlangCard({ slang, q }: { slang: Slang; q?: string }) {
+  const { getUser } = useStore();
+  const author = getUser(slang.authorId);
+  const dateLabel = formatShortDate(slang.createdAt);
+
   return (
-    <Link href={`/word/${slang.slug}`} className="card slang-card">
-      <div className="sc-head">
-        <span className={`tag ${slang.category}`}>{slang.category}</span>
-        <span className="views">👁 {formatNumber(slang.views)}</span>
+    <Link href={`/word/${slang.slug}`} className="dict-card">
+      <div className="dc-meta">
+        <span className="dc-cat">{slang.category}</span>
+        <span className="dc-views">
+          {dateLabel ? `${dateLabel} · ` : ""}
+          {formatNumber(slang.views)} views
+        </span>
       </div>
-      <h3>
+      <h3 className="dc-word">
         <Highlight text={slang.word} q={q} />
       </h3>
-      <p>{slang.meaning}</p>
-      {slang.example && <p className="slang-ex">"{slang.example}"</p>}
+      <p className="dc-def">{slang.meaning}</p>
+      {slang.example && (
+        <div className="dc-quote">
+          <p>“{slang.example}”</p>
+        </div>
+      )}
+      <div className="dc-foot">
+        <span className="dc-author">
+          {author ? `Submitted by @${author.username}` : "Community entry"}
+        </span>
+        <span className="dc-cta">
+          See how it&apos;s used →
+        </span>
+      </div>
     </Link>
   );
 }
