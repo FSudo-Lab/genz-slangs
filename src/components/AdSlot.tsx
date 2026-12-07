@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { useAdMediaUrl } from "@/lib/adMedia";
 import type { Ad, AdCreative, AdSize } from "@/lib/types";
 import { toSafeUrl } from "@/lib/utils";
+import { defaultSlotSize } from "@/lib/adZones";
 
 const SIZE_DIMS: Record<AdSize, { w: number; h: number; label: string }> = {
   leaderboard: { w: 728, h: 90,  label: "728 × 90" },
@@ -71,16 +72,19 @@ export default function AdSlot({ zone }: AdSlotProps) {
   const creative = picked?.creative ?? null;
   const mediaUrl = useAdMediaUrl(creative?.media);
 
-  if (!ad) return null;
+  // Wait for the saved data so a slot doesn't flash the placeholder before its ad loads.
+  if (!ready) return null;
 
-  const preset = SIZE_DIMS[ad.size];
-  const w = ad.customW ?? preset.w;
-  const h = ad.customH ?? preset.h;
+  // The slot is always on the page: with no live ad it shows the placeholder at the slot's default size.
+  const size: AdSize = ad?.size ?? defaultSlotSize(zone);
+  const preset = SIZE_DIMS[size];
+  const w = ad?.customW ?? preset.w;
+  const h = ad?.customH ?? preset.h;
   const label = `${w} × ${h}`;
   const hasMedia = !!creative?.media && !!mediaUrl;
   const href = toSafeUrl(creative?.linkUrl);
 
-  const className = `ad-slot ad-slot--${ad.size}${hasMedia ? " ad-slot--has-media" : ""}${href ? " ad-slot--link" : ""}`;
+  const className = `ad-slot ad-slot--${size}${hasMedia ? " ad-slot--has-media" : ""}${href ? " ad-slot--link" : ""}`;
   const style = { "--ad-w": `${w}px`, "--ad-h": `${h}px` } as CSSProperties;
   const fit = { width: "100%", height: "100%", objectFit: "contain", display: "block" } as CSSProperties;
 
@@ -116,7 +120,7 @@ export default function AdSlot({ zone }: AdSlotProps) {
         rel="noopener noreferrer sponsored"
         className={className}
         style={style}
-        aria-label={`Advertisement: ${ad.name}`}
+        aria-label={`Advertisement: ${ad?.name ?? "sponsored"}`}
       >
         {content}
       </a>

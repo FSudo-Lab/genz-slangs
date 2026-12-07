@@ -92,6 +92,7 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+const PHONE_BEZEL = 8; // px, must match .iframe-stage--mobile in globals.css
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 // ── Constants ──────────────────────────────────────────────────────────────
@@ -156,21 +157,19 @@ interface PagePreviewProps {
   wordSlug: string;
   adPlacements: Record<string, string[]>;
   ads: Ad[];
-  dragId: string | null;
   reloadKey: number;
   viewport: "desktop" | "mobile";
   highlightSlots: boolean;
   selectedZoneKey: string | null;
-  onDrop: (zoneKey: string) => void;
   onRemove: (zoneKey: string) => void;
   onResizeCommit: (zoneKey: string, w: number, h: number) => void;
   onZoneClick: (zoneKey: string) => void;
 }
 
 function PagePreview({
-  page, wordSlug, adPlacements, ads, dragId, reloadKey,
+  page, wordSlug, adPlacements, ads, reloadKey,
   viewport, highlightSlots, selectedZoneKey,
-  onDrop, onRemove, onResizeCommit, onZoneClick,
+  onRemove, onResizeCommit, onZoneClick,
 }: PagePreviewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -179,8 +178,6 @@ function PagePreview({
   const [placedRects, setPlacedRects] = useState<PlacedRect[]>([]);
   const [iframeNaturalHeight, setIframeNaturalHeight] = useState(1200);
   const [scale, setScale] = useState(0.5);
-  const [isDragOver, setIsDragOver] = useState(false);
-  const [nearestZone, setNearestZone] = useState<OverlayZone | null>(null);
   const [resizingZone, setResizingZone] = useState<string | null>(null);
   const [liveSize, setLiveSize] = useState<{ w: number; h: number } | null>(null);
   const [committedSize, setCommittedSize] = useState<{ zoneKey: string; w: number; h: number } | null>(null);
@@ -207,7 +204,8 @@ function PagePreview({
         if (!doc || !doc.body) return;
         const pageW = Math.max(doc.documentElement.scrollWidth, 1);
         const pageH = doc.documentElement.scrollHeight;
-        const containerW = stage.clientWidth || 600;
+        // The phone frame's bezel takes space on both sides, so fit the page into what is left.
+        const containerW = (stage.clientWidth || 600) - (viewport === "mobile" ? PHONE_BEZEL * 2 : 0);
         // Never scale up: a 375px phone page must stay phone-sized, not blow up to fill the pane.
         const s = Math.min(1, containerW / pageW);
         setScale(s);
@@ -255,7 +253,7 @@ function PagePreview({
         setCommittedSize(null);
       } catch { /* cross-origin safety */ }
     }, 900);
-  }, [page, adPlacements]);
+  }, [page, adPlacements, viewport]);
 
   useEffect(() => {
     setOverlayZones([]);
@@ -316,45 +314,12 @@ function PagePreview({
     document.addEventListener("mouseup", onUp);
   }, [onResizeCommit]);
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "copy";
-    setIsDragOver(true);
-    if (!containerRef.current || overlayZones.length === 0) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const relY = e.clientY - rect.top;
-    let nearest: OverlayZone | null = null;
-    let minDist = Infinity;
-    for (const z of overlayZones) {
-      const dist = Math.abs(relY - (z.top + z.height / 2));
-      if (dist < minDist) { minDist = dist; nearest = z; }
-    }
-    setNearestZone(nearest);
-  }, [overlayZones]);
-
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    if (!containerRef.current?.contains(e.relatedTarget as Node)) {
-      setIsDragOver(false);
-      setNearestZone(null);
-    }
-  }, []);
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    if (nearestZone) onDrop(nearestZone.key);
-    setNearestZone(null);
-  }, [nearestZone, onDrop]);
-
   return (
-    <div ref={stageRef} className="iframe-stage">
+    <div ref={stageRef} className={`iframe-stage${viewport === "mobile" ? " iframe-stage--mobile" : ""}`}>
     <div
       ref={containerRef}
-      className={`iframe-preview-wrap${isDragOver && dragId ? " preview-dragover" : ""}`}
+      className="iframe-preview-wrap"
       style={{ height: iframeNaturalHeight * scale, width: iframeWidth * scale }}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
     >
       <iframe
         key={`${reloadKey}-${viewport}`}
@@ -379,13 +344,6 @@ function PagePreview({
           <div className="iframe-loading">Loading preview…</div>
         )}
 
-        {/* Snap indicator while dragging */}
-        {isDragOver && dragId && nearestZone && (
-          <div className="snap-indicator" style={{ top: nearestZone.top + nearestZone.height / 2 }}>
-            <span className={`snap-indicator__label snap-label--${nearestZone.risk}`}>{nearestZone.label}</span>
-          </div>
-        )}
-
         {/* Empty zone overlays when highlight is on */}
         {highlightSlots && overlayZones
           .filter((z) => !adPlacements[z.key])
@@ -401,7 +359,7 @@ function PagePreview({
           ))}
 
         {/* Placed-ad rects with resize handles */}
-        {!dragId && placedRects.map((pr) => {
+        {placedRects.map((pr) => {
           const placedAd = ads.find((a) => a.id === pr.adId);
           const zone = AD_ZONES.find((z) => z.key === pr.zoneKey);
           if (!placedAd || !zone) return null;
@@ -482,7 +440,6 @@ export default function AdminAdsPage() {
   const [page, setPage] = useState<PageId>("home");
   const [newName, setNewName] = useState("");
   const [newSize, setNewSize] = useState<AdSize>("leaderboard");
-  const [dragId, setDragId] = useState<string | null>(null);
   const [dangerId, setDangerId] = useState<string | null>(null);
   const [dangerZone, setDangerZone] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -640,16 +597,6 @@ export default function AdminAdsPage() {
     if (zone?.risk === "caution") pushToast(`Heads up: "${zone.label}" is near important content.`);
   };
 
-  const handleDrop = (zoneKey: string) => {
-    if (!dragId) return;
-    const zone = getZone(zoneKey);
-    if (zone?.risk === "danger") { setDangerId(dragId); setDangerZone(zoneKey); return; }
-    placeWithChecks(zoneKey, dragId);
-    setDragId(null);
-    setSelectedAdId(null);
-    setSelectedZoneKey(zoneKey);
-  };
-
   const handleRemove = (zoneKey: string) => {
     const ids = adPlacements[zoneKey] ?? [];
     if (ids.length > 1) {
@@ -673,7 +620,6 @@ export default function AdminAdsPage() {
     }
     setDangerId(null);
     setDangerZone(null);
-    setDragId(null);
   };
 
   const handleZoneClick = (zoneKey: string) => {
@@ -733,7 +679,7 @@ export default function AdminAdsPage() {
       <div className="am-header">
         <div>
           <h1 className="page-title" style={{ marginBottom: 4 }}>Ad Manager</h1>
-          <p className="lead">Make an ad, set how long it runs, then place it in one or more slots. Several ads in one slot take turns.</p>
+          <p className="lead">Every ad slot is already built into the site. Make an ad, set how long it runs, then choose which slots it fills. Several ads in one slot take turns.</p>
         </div>
         <div className="am-header-actions">
           {hasUnsaved && (
@@ -835,18 +781,8 @@ export default function AdminAdsPage() {
                 return (
                   <li
                     key={ad.id}
-                    className={`am-lib-item${!ad.active ? " am-lib-item--paused" : ""}${dragId === ad.id ? " am-lib-item--dragging" : ""}${selectedAdId === ad.id ? " am-lib-item--selected" : ""}`}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", ad.id);
-                      e.dataTransfer.effectAllowed = "copy";
-                      setDragId(ad.id);
-                    }}
-                    onDragEnd={() => { if (!dangerZone) setDragId(null); }}
+                    className={`am-lib-item${!ad.active ? " am-lib-item--paused" : ""}${selectedAdId === ad.id ? " am-lib-item--selected" : ""}`}
                   >
-                    <div className="am-drag-handle" title="Drag onto preview">
-                      {Array.from({ length: 6 }).map((_, i) => <span key={i} className="am-drag-dot" />)}
-                    </div>
                     <button className="am-lib-main" onClick={() => openAdEditor(ad.id)} title="Edit this ad">
                       <AdThumb ad={ad} />
                       <span className="am-lib-info">
@@ -886,7 +822,7 @@ export default function AdminAdsPage() {
             </ul>
 
             {ads.length > 0 && (
-              <p className="am-library-hint">On a computer, drag a card onto a slot. On a phone, open an ad and use “Add to a slot”.</p>
+              <p className="am-library-hint">Open an ad and use “Add to a slot”, or tap a slot in the preview and pick an ad for it.</p>
             )}
           </div>
         </aside>
@@ -940,12 +876,10 @@ export default function AdminAdsPage() {
               wordSlug={wordSlug}
               adPlacements={adPlacements}
               ads={ads}
-              dragId={dragId}
               reloadKey={reloadKey}
               viewport={viewport}
               highlightSlots={highlightSlots}
               selectedZoneKey={selectedZoneKey}
-              onDrop={handleDrop}
               onRemove={handleRemove}
               onResizeCommit={handleResizeCommit}
               onZoneClick={handleZoneClick}
@@ -1281,7 +1215,7 @@ export default function AdminAdsPage() {
                       <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true" style={{ display: "block", margin: "0 auto 8px" }}><rect x="3" y="5" width="18" height="14" /><path d="M3 9h18M8 13h8" strokeDasharray="2 2" /></svg>
                       <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>No ads placed here yet</div>
                       <p style={{ fontSize: "0.78rem", color: "var(--ink)", marginTop: 4 }}>
-                        Tap a dashed slot in the preview, or open an ad and use “Add to a slot”.
+                        Tap a slot in the preview to fill it, or open an ad and use “Add to a slot”.
                       </p>
                     </div>
                   ) : (
@@ -1307,7 +1241,7 @@ export default function AdminAdsPage() {
                   )}
                   <div className="am-tip-card">
                     <div className="am-tip-title">Studio tip</div>
-                    Tap an ad in the library to edit its image, link and run dates. Put two or more ads in one slot and each page refresh shows a different one.
+                    Slots are fixed on each page and show “Put Your Ad Here” until an ad fills them. Put two or more ads in one slot and each page refresh shows a different one.
                   </div>
                 </div>
               </>
@@ -1351,14 +1285,14 @@ export default function AdminAdsPage() {
       })()}
 
       {dangerId && dangerZone && typeof document !== "undefined" && createPortal(
-        <div className="am-modal-bg" onClick={() => { setDangerId(null); setDangerZone(null); setDragId(null); }}>
+        <div className="am-modal-bg" onClick={() => { setDangerId(null); setDangerZone(null); }}>
           <div className="am-modal" onClick={(e) => e.stopPropagation()}>
             <h2>High disruption risk</h2>
             <p>{getZone(dangerZone)?.note}</p>
             <p>Placing an ad here may push important content below the fold or hurt SEO. Are you sure?</p>
             <div className="am-modal-actions">
               <button className="btn btn-primary" onClick={confirmDanger}>Place anyway</button>
-              <button className="btn btn-line" onClick={() => { setDangerId(null); setDangerZone(null); setDragId(null); }}>Cancel</button>
+              <button className="btn btn-line" onClick={() => { setDangerId(null); setDangerZone(null); }}>Cancel</button>
             </div>
           </div>
         </div>,

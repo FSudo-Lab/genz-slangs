@@ -660,9 +660,8 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .am-search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .am-search-input { padding-left: 32px; }
 .am-lib-list { list-style: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.am-lib-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 6px; border-bottom: 1px solid var(--line); background: var(--bg); cursor: grab; user-select: none; transition: background 0.15s; }
+.am-lib-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 6px; border-bottom: 1px solid var(--line); background: var(--bg); transition: background 0.15s; }
 .am-lib-item:hover { background: var(--paper); }
-.am-lib-item:active { cursor: grabbing; }
 .am-lib-item--paused { opacity: 0.55; }
 .am-lib-item--dragging { opacity: 0.35; }
 .am-lib-edit { display: flex; flex-direction: column; gap: 8px; width: 100%; }
@@ -915,3 +914,8 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .am-issue-text { flex: 1; min-width: 0; }
 .am-issue-go { flex-shrink: 0; min-height: 32px; padding: 0 10px; border: 1px solid var(--ink); background: var(--paper); font-family: var(--mono); font-size: 0.64rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
 .am-issue-go:hover { background: var(--ink); color: var(--paper); }
+
+/* Mobile preview: draw a phone frame so it clearly reads as a phone, not a narrow desktop */
+.iframe-stage--mobile { padding: 16px 0; background: var(--line); }
+.iframe-stage--mobile > .iframe-preview-wrap { box-sizing: content-box; border: 8px solid var(--ink); border-radius: 22px; background: var(--bg); }
+.iframe-stage--mobile > .iframe-preview-wrap::before { content: ""; position: absolute; top: 0; left: 50%; z-index: 3; width: 64px; height: 5px; transform: translateX(-50%); border-radius: 0 0 4px 4px; background: var(--ink); pointer-events: none; }
