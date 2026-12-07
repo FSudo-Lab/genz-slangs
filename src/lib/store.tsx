@@ -251,7 +251,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () =>
       state.slangs
         .filter((s) => s.status === "pending")
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)), // newest submission first
     [state.slangs],
   );
   const mySubmissions = useMemo(

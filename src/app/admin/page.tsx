@@ -22,6 +22,7 @@ function Content() {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [approveErrors, setApproveErrors] = useState<Record<string, string>>({});
 
   const handleApprove = (id: string) => {
@@ -59,6 +60,7 @@ function Content() {
     </div>
   );
   const target = pending.find((s) => s.id === rejectingId);
+  const approveTarget = pending.find((s) => s.id === approvingId);
 
   const close = () => {
     setRejectingId(null);
@@ -137,7 +139,7 @@ function Content() {
                   </p>
                   {approveErrors[s.id] && <div className="form-error" role="alert" style={{ marginTop: 12 }}>Can't approve yet: {approveErrors[s.id]}</div>}
                   <div className="sub-actions">
-                    <button className="btn btn-ok btn-sm" onClick={() => handleApprove(s.id)}>
+                    <button className="btn btn-ok btn-sm" onClick={() => setApprovingId(s.id)}>
                       Approve
                     </button>
                     <button className="btn btn-danger btn-sm" onClick={() => setRejectingId(s.id)}>
@@ -175,6 +177,29 @@ function Content() {
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {approveTarget && (
+        <div className="modal-backdrop" onClick={() => setApprovingId(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Approve submission">
+            <h3>Approve “{approveTarget.word}”?</h3>
+            <p className="lead" style={{ fontSize: "0.98rem", marginBottom: 16 }}>
+              It will go live in the archive right away and the author will be notified.
+            </p>
+            <div className="modal-actions">
+              <button className="btn btn-ghost btn-sm" autoFocus onClick={() => setApprovingId(null)}>Cancel</button>
+              <button
+                className="btn btn-ok btn-sm"
+                onClick={() => {
+                  handleApprove(approveTarget.id);
+                  setApprovingId(null);
+                }}
+              >
+                Yes, approve
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
