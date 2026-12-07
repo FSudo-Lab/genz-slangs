@@ -1,8 +1,9 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useStore } from "@/lib/store";
-import type { AdSize } from "@/lib/types";
+import { useAdMediaUrl } from "@/lib/adMedia";
+import type { Ad, AdCreative, AdSize } from "@/lib/types";
 import { toSafeUrl } from "@/lib/utils";
 
 const SIZE_DIMS: Record<AdSize, { w: number; h: number; label: string }> = {
@@ -15,36 +16,80 @@ interface AdSlotProps {
   zone: string;
 }
 
+interface Pick { key: string; ad: Ad; creative: AdCreative | null }
+
+/** Every ad in the zone contributes one entry per picture; an ad with no picture yet shows the placeholder. */
+function expand(ads: Ad[]): Pick[] {
+  return ads.flatMap<Pick>((ad) => {
+    const cs = ad.creatives ?? [];
+    return cs.length ? cs.map((c) => ({ key: `${ad.id}:${c.id}`, ad, creative: c })) : [{ key: `${ad.id}:`, ad, creative: null }];
+  });
+}
+
+/**
+ * Pick which picture (with its own link) to show. Random on every page load, but never the
+ * one this browser saw last time in this zone, when there is more than one to choose from.
+ */
+function pickOne(zone: string, picks: Pick[]): Pick | null {
+  if (picks.length === 0) return null;
+  if (picks.length === 1) return picks[0];
+  const key = `gen-archives:adlast:${zone}`;
+  let last = "";
+  try {
+    last = localStorage.getItem(key) ?? "";
+  } catch {
+    /* private mode */
+  }
+  const pool = picks.filter((p) => p.key !== last);
+  const list = pool.length ? pool : picks;
+  const chosen = list[Math.floor(Math.random() * list.length)];
+  try {
+    localStorage.setItem(key, chosen.key);
+  } catch {
+    /* ignore */
+  }
+  return chosen;
+}
+
 export default function AdSlot({ zone }: AdSlotProps) {
-  const { getZoneAd, getZoneMedia, getZoneLink } = useStore();
+  const { ready, getZoneAds } = useStore();
   // The Ad Manager preview iframe loads pages with ?adPreview=1 to show unpublished placements.
   const draft = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("adPreview");
-  const ad = getZoneAd(zone, draft);
+  const picks = expand(getZoneAds(zone, draft));
+  const candidateKey = picks.map((p) => p.key).join("|");
+
+  // Choose once per page load, and again only if the set of eligible pictures changes.
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    setPickedKey((draft ? picks[0] : pickOne(zone, picks))?.key ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, zone, candidateKey, draft]);
+
+  const picked = picks.find((p) => p.key === pickedKey) ?? null;
+  const ad = picked?.ad ?? null;
+  const creative = picked?.creative ?? null;
+  const mediaUrl = useAdMediaUrl(creative?.media);
+
   if (!ad) return null;
 
   const preset = SIZE_DIMS[ad.size];
   const w = ad.customW ?? preset.w;
   const h = ad.customH ?? preset.h;
   const label = `${w} × ${h}`;
-  const media = getZoneMedia(zone);
-  const href = toSafeUrl(getZoneLink(zone, draft));
+  const hasMedia = !!creative?.media && !!mediaUrl;
+  const href = toSafeUrl(creative?.linkUrl);
 
-  const className = `ad-slot ad-slot--${ad.size}${media ? " ad-slot--has-media" : ""}${href ? " ad-slot--link" : ""}`;
+  const className = `ad-slot ad-slot--${ad.size}${hasMedia ? " ad-slot--has-media" : ""}${href ? " ad-slot--link" : ""}`;
   const style = { "--ad-w": `${w}px`, "--ad-h": `${h}px` } as CSSProperties;
+  const fit = { width: "100%", height: "100%", objectFit: "contain", display: "block" } as CSSProperties;
 
-  const content = media ? (
-    media.mediaType === "video" ? (
-      <video
-        src={media.mediaUrl}
-        autoPlay muted loop playsInline
-        style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
-      />
+  const content = hasMedia ? (
+    creative!.media!.type === "video" ? (
+      <video src={mediaUrl!} autoPlay muted loop playsInline style={fit} />
     ) : (
-      <img
-        src={media.mediaUrl}
-        alt="Advertisement"
-        style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
-      />
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={mediaUrl!} alt="Advertisement" style={fit} />
     )
   ) : (
     <>
@@ -62,7 +107,7 @@ export default function AdSlot({ zone }: AdSlotProps) {
     </>
   );
 
-  // A published destination link makes the whole slot clickable; it opens in a new tab.
+  // A destination link makes the whole slot clickable; it opens in a new tab.
   if (href) {
     return (
       <a

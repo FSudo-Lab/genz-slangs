@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import type { Ad, AdSize } from "@/lib/types";
+import type { Ad, AdCreative, AdMedia, AdSize } from "@/lib/types";
+import { saveAdMedia, useAdMediaUrl } from "@/lib/adMedia";
+import { adRunStatus, adWindow, todayISO } from "@/lib/adSchedule";
 import { AD_ZONES, getZone } from "@/lib/adZones";
 import { toSafeUrl } from "@/lib/utils";
 import type { PageId } from "@/lib/adZones";
@@ -89,6 +91,8 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 // ── Constants ──────────────────────────────────────────────────────────────
 const SIZE_OPTS: AdSize[] = ["leaderboard", "rectangle", "banner"];
 const SIZE_LABELS: Record<AdSize, string> = {
@@ -127,6 +131,7 @@ interface OverlayZone {
 interface PlacedRect {
   zoneKey: string;
   adId: string;
+  count: number;
   top: number;
   left: number;
   width: number;
@@ -148,7 +153,7 @@ interface ResizeState {
 interface PagePreviewProps {
   page: PageId;
   wordSlug: string;
-  adPlacements: Record<string, string>;
+  adPlacements: Record<string, string[]>;
   ads: Ad[];
   dragId: string | null;
   reloadKey: number;
@@ -166,6 +171,7 @@ function PagePreview({
   viewport, highlightSlots, selectedZoneKey,
   onDrop, onRemove, onResizeCommit, onZoneClick,
 }: PagePreviewProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [overlayZones, setOverlayZones] = useState<OverlayZone[]>([]);
@@ -193,15 +199,16 @@ function PagePreview({
   const measure = useCallback(() => {
     setTimeout(() => {
       const iframe = iframeRef.current;
-      const container = containerRef.current;
-      if (!iframe || !container) return;
+      const stage = stageRef.current;
+      if (!iframe || !stage) return;
       try {
         const doc = iframe.contentDocument;
         if (!doc || !doc.body) return;
         const pageW = Math.max(doc.documentElement.scrollWidth, 1);
         const pageH = doc.documentElement.scrollHeight;
-        const containerW = container.clientWidth || 600;
-        const s = containerW / pageW;
+        const containerW = stage.clientWidth || 600;
+        // Never scale up: a 375px phone page must stay phone-sized, not blow up to fill the pane.
+        const s = Math.min(1, containerW / pageW);
         setScale(s);
         setIframeNaturalHeight(pageH);
         scaleRef.current = s;
@@ -228,13 +235,15 @@ function PagePreview({
         setOverlayZones(result);
 
         const placed: PlacedRect[] = [];
-        for (const [zoneKey, adId] of Object.entries(adPlacements)) {
+        for (const [zoneKey, ids] of Object.entries(adPlacements)) {
+          const adId = ids[0];
+          if (!adId) continue;
           const el = doc.querySelector(`[data-ad-zone="${zoneKey}"] .ad-slot`)
             ?? doc.querySelector(`[data-ad-zone="${zoneKey}"]`);
           if (!el) continue;
           const rect = el.getBoundingClientRect();
           placed.push({
-            zoneKey, adId,
+            zoneKey, adId, count: ids.length,
             top: (rect.top + scrollTop) * s,
             left: (rect.left + scrollLeft) * s,
             width: rect.width * s,
@@ -255,6 +264,13 @@ function PagePreview({
 
   useEffect(() => { setOverlayZones([]); }, [reloadKey]);
   useEffect(() => { scaleRef.current = scale; }, [scale]);
+
+  // Re-fit the preview when the window (or phone orientation) changes.
+  useEffect(() => {
+    const onResize = () => measure();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [measure]);
 
   const startResize = useCallback((e: React.MouseEvent, pr: PlacedRect, dir: ResizeDir) => {
     e.preventDefault();
@@ -330,10 +346,11 @@ function PagePreview({
   }, [nearestZone, onDrop]);
 
   return (
+    <div ref={stageRef} className="iframe-stage">
     <div
       ref={containerRef}
       className={`iframe-preview-wrap${isDragOver && dragId ? " preview-dragover" : ""}`}
-      style={{ height: iframeNaturalHeight * scale }}
+      style={{ height: iframeNaturalHeight * scale, width: iframeWidth * scale }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -400,7 +417,7 @@ function PagePreview({
               onClick={(e) => { e.stopPropagation(); onZoneClick(pr.zoneKey); }}
             >
               <div className="placed-ad-rect__label">
-                <span className="placed-ad-rect__name">{placedAd.name}</span>
+                <span className="placed-ad-rect__name">{placedAd.name}{pr.count > 1 ? ` +${pr.count - 1}` : ""}</span>
                 {(ls || cs) && <span className="placed-ad-rect__dims">{Math.round((ls ?? cs)!.w)}×{Math.round((ls ?? cs)!.h)}</span>}
                 <button className="placed-ad-rect__remove" onClick={(e) => { e.stopPropagation(); onRemove(pr.zoneKey); }} title="Remove">✕</button>
               </div>
@@ -412,89 +429,157 @@ function PagePreview({
         })}
       </div>
     </div>
+    </div>
   );
 }
+
+// ── Small pieces ───────────────────────────────────────────────────────────
+function AdThumb({ ad }: { ad: Ad }) {
+  const media = (ad.creatives ?? []).find((c) => c.media)?.media;
+  const url = useAdMediaUrl(media);
+  return (
+    <div className="am-lib-thumb" style={{ background: url ? "var(--ink)" : getAdColor(ad.id) }}>
+      {url ? (
+        media?.type === "video"
+          ? <video src={url} muted preload="metadata" />
+          // eslint-disable-next-line @next/next/no-img-element
+          : <img src={url} alt="" />
+      ) : (
+        ad.name.charAt(0).toUpperCase()
+      )}
+    </div>
+  );
+}
+
+function MediaPreview({ media }: { media: AdMedia }) {
+  const url = useAdMediaUrl(media);
+  if (!url) return <div className="am-media-missing">Loading creative…</div>;
+  return media.type === "video"
+    ? <video src={url} className="am-media-preview-img" muted controls />
+    // eslint-disable-next-line @next/next/no-img-element
+    : <img src={url} alt="" className="am-media-preview-img" />;
+}
+
+function RunChip({ ad }: { ad: Ad }) {
+  const status = adRunStatus(ad);
+  if (status.state === "always") return null;
+  return <span className={`am-run am-run--${status.state}`}>{status.label}</span>;
+}
+
+type MobileTab = "library" | "preview" | "inspector";
 
 // ── Main page ──────────────────────────────────────────────────────────────
 export default function AdminAdsPage() {
   const router = useRouter();
   const {
-    ready, currentUser, approved, ads, adPlacements, publishedPlacements, placementMedia,
-    placementLinks, publishedLinks, setPlacementLink,
+    ready, currentUser, approved, ads, publishedAds, adPlacements, publishedPlacements,
     createAd, updateAd, toggleAd, deleteAd, placeAd, removeAdFromZone,
-    publishPlacements, setPlacementMedia, clearPlacementMedia,
+    publishPlacements,
     pushToast: storePushToast,
   } = useStore();
 
-  // existing state
   const [page, setPage] = useState<PageId>("home");
   const [newName, setNewName] = useState("");
   const [newSize, setNewSize] = useState<AdSize>("leaderboard");
-  const [editId, setEditId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editSize, setEditSize] = useState<AdSize>("leaderboard");
   const [dragId, setDragId] = useState<string | null>(null);
   const [dangerId, setDangerId] = useState<string | null>(null);
   const [dangerZone, setDangerZone] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [uploadModal, setUploadModal] = useState<{
-    zoneKey: string; file: File; dataUrl: string; mediaType: "image" | "video";
+    adId: string; creativeId: string; file: File; previewUrl: string; mediaType: "image" | "video";
   } | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [hasUnsaved, setHasUnsaved] = useState(false);
 
-  // new state
   const [selectedZoneKey, setSelectedZoneKey] = useState<string | null>(null);
+  const [selectedAdId, setSelectedAdId] = useState<string | null>(null);
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [highlightSlots, setHighlightSlots] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreator, setShowCreator] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileTab>("preview");
 
+  // On a phone the preview should start as the phone view; the desktop view is unreadable at that width.
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 760px)").matches) setViewport("mobile");
+  }, []);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  // Resizing on the canvas sizes every ad that rotates in that slot, so the slot stays one size.
   const handleResizeCommit = useCallback((zoneKey: string, w: number, h: number) => {
-    const adId = adPlacements[zoneKey];
-    if (!adId) return;
-    updateAd(adId, { customW: w, customH: h });
-    setReloadKey((k) => k + 1);
-  }, [adPlacements, updateAd]);
+    const ids = adPlacements[zoneKey] ?? [];
+    if (ids.length === 0) return;
+    for (const id of ids) updateAd(id, { customW: w, customH: h });
+    reload();
+  }, [adPlacements, updateAd, reload]);
 
-  const handleFileChange = useCallback((zoneKey: string, e: React.ChangeEvent<HTMLInputElement>) => {
+  // Pictures live on the ad; always read the latest ad from the store so quick edits don't overwrite each other.
+  const adsRef = useRef(ads);
+  adsRef.current = ads;
+  const patchCreative = useCallback((adId: string, creativeId: string, patch: Partial<AdCreative>) => {
+    const ad = adsRef.current.find((a) => a.id === adId);
+    if (!ad) return;
+    const next = (ad.creatives ?? []).map((c) => (c.id === creativeId ? { ...c, ...patch } : c));
+    for (const c of next) {
+      for (const k of Object.keys(c) as (keyof AdCreative)[]) if (c[k] === undefined) delete c[k];
+    }
+    updateAd(adId, { creatives: next });
+  }, [updateAd]);
+  const addCreative = (ad: Ad) => {
+    const c: AdCreative = { id: `c-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` };
+    updateAd(ad.id, { creatives: [...(ad.creatives ?? []), c] });
+  };
+  const removeCreative = (ad: Ad, creativeId: string) => {
+    updateAd(ad.id, { creatives: (ad.creatives ?? []).filter((c) => c.id !== creativeId) });
+    reload();
+  };
+
+  const handleFileChange = useCallback((adId: string, creativeId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
     e.target.value = "";
-    if (file.size > 5 * 1024 * 1024) { storePushToast("File too large. Max 5 MB.", "error"); return; }
+    if (!file) return;
+    if (!/^(image|video)\//.test(file.type)) { storePushToast("Choose an image, GIF or video file.", "error"); return; }
+    if (file.size > MAX_UPLOAD_BYTES) { storePushToast("File too large. Max 10 MB.", "error"); return; }
     const mediaType: "image" | "video" = file.type.startsWith("video/") ? "video" : "image";
-    const reader = new FileReader();
-    reader.onload = () => setUploadModal({ zoneKey, file, dataUrl: reader.result as string, mediaType });
-    reader.readAsDataURL(file);
+    setUploadModal({ adId, creativeId, file, previewUrl: URL.createObjectURL(file), mediaType });
   }, [storePushToast]);
 
-  const confirmUpload = useCallback(() => {
-    if (!uploadModal) return;
-    try {
-      setPlacementMedia(uploadModal.zoneKey, uploadModal.dataUrl, uploadModal.mediaType);
-      setReloadKey((k) => k + 1);
-      storePushToast("Ad media saved!");
-    } catch {
-      storePushToast("Save failed — file may be too large for local storage.", "error");
-    }
-    setUploadModal(null);
-  }, [uploadModal, setPlacementMedia, storePushToast]);
+  const closeUpload = useCallback(() => {
+    setUploadModal((m) => {
+      if (m) URL.revokeObjectURL(m.previewUrl);
+      return null;
+    });
+  }, []);
 
-  const handleRemoveMedia = useCallback((zoneKey: string) => {
-    clearPlacementMedia(zoneKey);
-    setReloadKey((k) => k + 1);
-  }, [clearPlacementMedia]);
+  const confirmUpload = useCallback(async () => {
+    if (!uploadModal) return;
+    setUploading(true);
+    try {
+      const key = await saveAdMedia(uploadModal.file);
+      patchCreative(uploadModal.adId, uploadModal.creativeId, { media: { type: uploadModal.mediaType, key, name: uploadModal.file.name } });
+      reload();
+      storePushToast("Creative saved to the ad.");
+      closeUpload();
+    } catch {
+      storePushToast("Couldn't save the file in this browser. Try a smaller file.", "error");
+    } finally {
+      setUploading(false);
+    }
+  }, [uploadModal, patchCreative, reload, storePushToast, closeUpload]);
 
   useEffect(() => {
     if (ready && (!currentUser || currentUser.role !== "admin")) router.replace("/admin");
   }, [ready, currentUser, router]);
 
   useEffect(() => {
-    // Unsaved = the draft (placements or destination links) differs from what is live.
-    const differs = (a: Record<string, string>, b: Record<string, string>) =>
-      [...new Set([...Object.keys(a), ...Object.keys(b)])].some((k) => a[k] !== b[k]);
-    setHasUnsaved(differs(adPlacements, publishedPlacements) || differs(placementLinks, publishedLinks));
-  }, [adPlacements, publishedPlacements, placementLinks, publishedLinks]);
+    // Unsaved = the draft (ads or placements) differs from what is live.
+    setHasUnsaved(
+      JSON.stringify(ads) !== JSON.stringify(publishedAds) ||
+      JSON.stringify(adPlacements) !== JSON.stringify(publishedPlacements),
+    );
+  }, [ads, publishedAds, adPlacements, publishedPlacements]);
 
   if (!ready) return <div className="loading"><div className="spinner" /></div>;
   if (!currentUser || currentUser.role !== "admin") return null;
@@ -508,53 +593,64 @@ export default function AdminAdsPage() {
 
   const handleSave = () => {
     publishPlacements();
-    setReloadKey((k) => k + 1);
+    reload();
     pushToast("Changes published!");
   };
 
   const handleCreate = () => {
     if (!newName.trim()) return;
-    createAd(newName, newSize);
+    const id = createAd(newName, newSize);
     setNewName("");
     setNewSize("leaderboard");
     setShowCreator(false);
+    // Jump straight to the editor so the creative, link and dates can be filled in.
+    setSelectedZoneKey(null);
+    setSelectedAdId(id);
+    setMobileTab("inspector");
   };
 
-  const handleEdit = (id: string) => {
-    const ad = ads.find((a) => a.id === id);
-    if (!ad) return;
-    setEditId(id);
-    setEditName(ad.name);
-    setEditSize(ad.size);
+  const openAdEditor = (id: string) => {
+    setSelectedAdId(id);
+    setMobileTab("inspector");
   };
 
-  const handleEditSave = () => {
-    if (!editId) return;
-    updateAd(editId, { name: editName.trim(), size: editSize });
-    setEditId(null);
+  const placeWithChecks = (zoneKey: string, adId: string) => {
+    const zone = getZone(zoneKey);
+    if (zone?.risk === "danger") { setDangerId(adId); setDangerZone(zoneKey); return; }
+    placeAd(zoneKey, adId);
+    reload();
+    if (zone?.risk === "caution") pushToast(`Heads up: "${zone.label}" is near important content.`);
   };
 
   const handleDrop = (zoneKey: string) => {
     if (!dragId) return;
     const zone = getZone(zoneKey);
     if (zone?.risk === "danger") { setDangerId(dragId); setDangerZone(zoneKey); return; }
-    placeAd(zoneKey, dragId);
-    setReloadKey((k) => k + 1);
+    placeWithChecks(zoneKey, dragId);
     setDragId(null);
+    setSelectedAdId(null);
     setSelectedZoneKey(zoneKey);
-    if (zone?.risk === "caution") pushToast(`Heads up: "${zone.label}" is near important content.`);
   };
 
   const handleRemove = (zoneKey: string) => {
+    const ids = adPlacements[zoneKey] ?? [];
+    if (ids.length > 1) {
+      setSelectedAdId(null);
+      setSelectedZoneKey(zoneKey);
+      setMobileTab("inspector");
+      pushToast(`${ids.length} ads rotate here. Remove them one by one in the panel.`);
+      return;
+    }
     removeAdFromZone(zoneKey);
-    setReloadKey((k) => k + 1);
+    reload();
     if (selectedZoneKey === zoneKey) setSelectedZoneKey(null);
   };
 
   const confirmDanger = () => {
     if (dangerId && dangerZone) {
       placeAd(dangerZone, dangerId);
-      setReloadKey((k) => k + 1);
+      reload();
+      setSelectedAdId(null);
       setSelectedZoneKey(dangerZone);
     }
     setDangerId(null);
@@ -563,43 +659,32 @@ export default function AdminAdsPage() {
   };
 
   const handleZoneClick = (zoneKey: string) => {
+    setSelectedAdId(null);
     setSelectedZoneKey((prev) => (prev === zoneKey ? null : zoneKey));
+    setMobileTab("inspector");
     const zone = getZone(zoneKey);
     if (zone && zone.page !== page) setPage(zone.page as PageId);
   };
 
-  const handleAssign = (zoneKey: string, adId: string) => {
-    const zone = getZone(zoneKey);
-    if (zone?.risk === "danger") { setDangerId(adId); setDangerZone(zoneKey); return; }
-    placeAd(zoneKey, adId);
-    setReloadKey((k) => k + 1);
-    if (zone?.risk === "caution") pushToast(`Heads up: "${zone.label}" is near important content.`);
-  };
-
-  const handleInspectorDimChange = (zoneKey: string, field: "w" | "h", val: number) => {
-    const adId = adPlacements[zoneKey];
-    if (!adId) return;
-    const ad = ads.find((a) => a.id === adId);
-    if (!ad) return;
+  const handleDimChange = (ad: Ad, field: "w" | "h", val: number) => {
     const curW = ad.customW ?? SIZE_DEFAULTS[ad.size].w;
     const curH = ad.customH ?? SIZE_DEFAULTS[ad.size].h;
-    if (field === "w") updateAd(adId, { customW: Math.max(80, Math.min(1200, val)), customH: curH });
-    else updateAd(adId, { customW: curW, customH: Math.max(30, Math.min(600, val)) });
-    setReloadKey((k) => k + 1);
+    if (!Number.isFinite(val)) return;
+    if (field === "w") updateAd(ad.id, { customW: Math.max(80, Math.min(1200, val)), customH: curH });
+    else updateAd(ad.id, { customW: curW, customH: Math.max(30, Math.min(600, val)) });
+    reload();
   };
 
-  const handleInspectorPreset = (zoneKey: string, w: number, h: number) => {
-    const adId = adPlacements[zoneKey];
-    if (!adId) return;
-    updateAd(adId, { customW: w, customH: h });
-    setReloadKey((k) => k + 1);
-  };
-
-  const applySample = (zoneKey: string, key: keyof typeof SAMPLE_CREATIVES) => {
+  const applySample = (adId: string, creativeId: string, key: keyof typeof SAMPLE_CREATIVES) => {
     const s = SAMPLE_CREATIVES[key];
-    setPlacementMedia(zoneKey, s.url, "image");
-    setReloadKey((k) => k + 1);
+    patchCreative(adId, creativeId, { media: { type: "image", url: s.url, name: s.name } });
+    reload();
     pushToast(`Applied "${s.name}" sample creative.`);
+  };
+
+  const setSchedule = (ad: Ad, on: boolean) => {
+    if (on) updateAd(ad.id, { startsAt: ad.startsAt ?? todayISO(), durationDays: ad.durationDays ?? 7 });
+    else updateAd(ad.id, { startsAt: undefined, durationDays: undefined });
   };
 
   const filteredAds = searchQuery.trim()
@@ -609,13 +694,19 @@ export default function AdminAdsPage() {
   const currentPagePlacements = Object.entries(adPlacements).filter(([k]) => getZone(k)?.page === page);
   const activePageObj = PAGES.find((p) => p.id === page);
 
-  // Inspector derived state
   const selZone = selectedZoneKey ? getZone(selectedZoneKey) : null;
-  const selAdId = selectedZoneKey ? adPlacements[selectedZoneKey] : null;
-  const selAd = selAdId ? ads.find((a) => a.id === selAdId) : null;
-  const selMedia = selectedZoneKey ? placementMedia[selectedZoneKey] : null;
-  const selW = selAd ? (selAd.customW ?? SIZE_DEFAULTS[selAd.size].w) : 0;
-  const selH = selAd ? (selAd.customH ?? SIZE_DEFAULTS[selAd.size].h) : 0;
+  const zoneAds = selectedZoneKey
+    ? (adPlacements[selectedZoneKey] ?? []).map((id) => ads.find((a) => a.id === id)).filter((a): a is Ad => !!a)
+    : [];
+  const editAd = selectedAdId ? ads.find((a) => a.id === selectedAdId) ?? null : null;
+
+  const placedZonesOf = (adId: string) =>
+    Object.entries(adPlacements).filter(([, ids]) => ids.includes(adId)).map(([k]) => k);
+
+  const closeInspector = () => { setSelectedAdId(null); setSelectedZoneKey(null); };
+
+  const window_ = editAd ? adWindow(editAd) : null;
+  const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" });
 
   return (
     <div className="ad-manager">
@@ -624,7 +715,7 @@ export default function AdminAdsPage() {
       <div className="am-header">
         <div>
           <h1 className="page-title" style={{ marginBottom: 4 }}>Ad Manager</h1>
-          <p className="lead">Drag ads onto slot areas in the preview, or click a slot to assign from the inspector.</p>
+          <p className="lead">Make an ad, set how long it runs, then place it in one or more slots. Several ads in one slot take turns.</p>
         </div>
         <div className="am-header-actions">
           {hasUnsaved && (
@@ -639,8 +730,29 @@ export default function AdminAdsPage() {
         </div>
       </div>
 
+      {/* ── Phone tabs ── */}
+      <div className="am-mtabs" role="tablist" aria-label="Ad Manager sections">
+        {([
+          ["library", "Ads"],
+          ["preview", "Preview"],
+          ["inspector", "Edit"],
+        ] as [MobileTab, string][]).map(([t, label]) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={mobileTab === t}
+            className={`am-mtab${mobileTab === t ? " am-mtab--active" : ""}`}
+            onClick={() => setMobileTab(t)}
+          >
+            {label}
+            {t === "library" && <span className="am-mtab-count">{ads.length}</span>}
+            {t === "inspector" && (selectedAdId || selectedZoneKey) && <span className="am-mtab-dot" />}
+          </button>
+        ))}
+      </div>
+
       {/* ── 3-col workspace ── */}
-      <div className="am-workspace">
+      <div className="am-workspace" data-tab={mobileTab}>
 
         {/* ── LEFT: Ad Library ── */}
         <aside className="am-library-col">
@@ -693,7 +805,7 @@ export default function AdminAdsPage() {
             </div>
 
             {ads.length === 0 && (
-              <p className="am-empty">No ads yet. Create one above and drag it onto the preview.</p>
+              <p className="am-empty">No ads yet. Tap “+ New Ad”, then add the image, link and dates.</p>
             )}
             {ads.length > 0 && filteredAds.length === 0 && (
               <p className="am-empty">No ads match &ldquo;{searchQuery}&rdquo;.</p>
@@ -701,12 +813,11 @@ export default function AdminAdsPage() {
 
             <ul className="am-lib-list">
               {filteredAds.map((ad) => {
-                const color = getAdColor(ad.id);
-                const placedCount = Object.values(adPlacements).filter((id) => id === ad.id).length;
+                const placedCount = placedZonesOf(ad.id).length;
                 return (
                   <li
                     key={ad.id}
-                    className={`am-lib-item${!ad.active ? " am-lib-item--paused" : ""}${dragId === ad.id ? " am-lib-item--dragging" : ""}`}
+                    className={`am-lib-item${!ad.active ? " am-lib-item--paused" : ""}${dragId === ad.id ? " am-lib-item--dragging" : ""}${selectedAdId === ad.id ? " am-lib-item--selected" : ""}`}
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", ad.id);
@@ -715,63 +826,49 @@ export default function AdminAdsPage() {
                     }}
                     onDragEnd={() => { if (!dangerZone) setDragId(null); }}
                   >
-                    {editId === ad.id ? (
-                      <div className="am-lib-edit">
-                        <input
-                          className="am-input"
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === "Enter") handleEditSave(); if (e.key === "Escape") setEditId(null); }}
-                          autoFocus
-                        />
-                        <select className="am-select" value={editSize} onChange={(e) => setEditSize(e.target.value as AdSize)}>
-                          {SIZE_OPTS.map((s) => <option key={s} value={s}>{SIZE_LABELS[s]}</option>)}
-                        </select>
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <button className="btn btn-primary btn-sm" onClick={handleEditSave}>Save</button>
-                          <button className="btn btn-line btn-sm" onClick={() => setEditId(null)}>Cancel</button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="am-drag-handle" title="Drag onto preview">
-                          {Array.from({ length: 6 }).map((_, i) => <span key={i} className="am-drag-dot" />)}
-                        </div>
-                        <div className="am-lib-thumb" style={{ background: color }}>
-                          {ad.name.charAt(0).toUpperCase()}
-                        </div>
-                        <div className="am-lib-info">
-                          <div className="am-lib-name-row">
-                            <span className="am-lib-name">{ad.name}</span>
-                            <span className={`am-lib-status${ad.active ? " am-lib-status--active" : " am-lib-status--paused"}`}>
-                              {ad.active ? "Active" : "Paused"}
-                            </span>
-                          </div>
-                          <span className="am-lib-meta">
-                            {SIZE_DEFAULTS[ad.size].w}×{SIZE_DEFAULTS[ad.size].h}px · {ad.size.charAt(0).toUpperCase() + ad.size.slice(1)}
-                            {placedCount > 0 && <span className="am-lib-placed"> · {placedCount} placed</span>}
+                    <div className="am-drag-handle" title="Drag onto preview">
+                      {Array.from({ length: 6 }).map((_, i) => <span key={i} className="am-drag-dot" />)}
+                    </div>
+                    <button className="am-lib-main" onClick={() => openAdEditor(ad.id)} title="Edit this ad">
+                      <AdThumb ad={ad} />
+                      <span className="am-lib-info">
+                        <span className="am-lib-name-row">
+                          <span className="am-lib-name">{ad.name}</span>
+                          <span className={`am-lib-status${ad.active ? " am-lib-status--active" : " am-lib-status--paused"}`}>
+                            {ad.active ? "Active" : "Paused"}
                           </span>
-                        </div>
-                        <div className="am-lib-actions">
-                          <button className="am-btn-icon" title="Edit" onClick={() => handleEdit(ad.id)}><IconEdit /></button>
-                          <button
-                            className={`am-btn-icon${!ad.active ? " am-btn-icon--muted" : ""}`}
-                            title={ad.active ? "Pause" : "Activate"}
-                            onClick={() => toggleAd(ad.id)}
-                          >
-                            {ad.active ? <IconPause /> : <IconPlay />}
-                          </button>
-                          <button className="am-btn-icon am-btn-icon--danger" title="Delete" onClick={() => deleteAd(ad.id)}><IconTrash /></button>
-                        </div>
-                      </>
-                    )}
+                        </span>
+                        <span className="am-lib-meta">
+                          {(ad.customW ?? SIZE_DEFAULTS[ad.size].w)}×{(ad.customH ?? SIZE_DEFAULTS[ad.size].h)}px
+                          {placedCount > 0 && <span className="am-lib-placed"> · {placedCount} slot{placedCount === 1 ? "" : "s"}</span>}
+                          {!(ad.creatives ?? []).some((c) => c.media) && <span className="am-lib-placed"> · no picture</span>}
+                          {(ad.creatives ?? []).length > 1 && <span className="am-lib-placed"> · {(ad.creatives ?? []).length} pictures</span>}
+                        </span>
+                        <RunChip ad={ad} />
+                      </span>
+                    </button>
+                    <div className="am-lib-actions">
+                      <button className="am-btn-icon" title="Edit" onClick={() => openAdEditor(ad.id)}><IconEdit /></button>
+                      <button
+                        className={`am-btn-icon${!ad.active ? " am-btn-icon--muted" : ""}`}
+                        title={ad.active ? "Pause" : "Activate"}
+                        onClick={() => toggleAd(ad.id)}
+                      >
+                        {ad.active ? <IconPause /> : <IconPlay />}
+                      </button>
+                      <button
+                        className="am-btn-icon am-btn-icon--danger"
+                        title="Delete"
+                        onClick={() => { deleteAd(ad.id); if (selectedAdId === ad.id) setSelectedAdId(null); reload(); }}
+                      ><IconTrash /></button>
+                    </div>
                   </li>
                 );
               })}
             </ul>
 
             {ads.length > 0 && (
-              <p className="am-library-hint">Drag a card onto a dashed slot in the preview →</p>
+              <p className="am-library-hint">On a computer, drag a card onto a slot. On a phone, open an ad and use “Add to a slot”.</p>
             )}
           </div>
         </aside>
@@ -842,157 +939,317 @@ export default function AdminAdsPage() {
         <aside className="am-inspector-col">
           <div className="am-inspector-panel">
 
-            {/* Case 1: Zone with placed ad */}
-            {selZone && selAd ? (
+            {editAd ? (
+              /* ── Ad editor ── */
               <>
                 <div className="am-inspector-header am-inspector-header--filled">
                   <div>
-                    <div className="am-inspector-sublabel">{PAGES.find((p) => p.id === selZone.page)?.label} · Slot</div>
-                    <div className="am-inspector-title">{selZone.label}</div>
+                    <div className="am-inspector-sublabel">Edit ad</div>
+                    <div className="am-inspector-title">{editAd.name || "Untitled ad"}</div>
                   </div>
-                  <button className="am-deselect-btn" onClick={() => setSelectedZoneKey(null)}><IconX /></button>
+                  <button className="am-deselect-btn" onClick={() => setSelectedAdId(null)} aria-label="Close editor"><IconX /></button>
                 </div>
                 <div className="am-inspector-body">
 
-                  {/* Assigned ad */}
                   <div>
-                    <div className="am-inspector-label">Assigned Ad</div>
-                    <div className="am-inspector-row" style={{ marginTop: 6 }}>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{selAd.name}</div>
-                        <div style={{ fontSize: "0.72rem", color: "var(--ink)" }}>{selAd.size}</div>
-                      </div>
+                    <label className="am-inspector-label" htmlFor="am-ad-name">Name &amp; size</label>
+                    <input
+                      id="am-ad-name"
+                      className="am-input"
+                      style={{ marginTop: 6 }}
+                      value={editAd.name}
+                      onChange={(e) => updateAd(editAd.id, { name: e.target.value })}
+                      placeholder="Ad name"
+                    />
+                    <select
+                      className="am-select"
+                      style={{ marginTop: 6 }}
+                      value={editAd.size}
+                      onChange={(e) => updateAd(editAd.id, { size: e.target.value as AdSize, customW: undefined, customH: undefined })}
+                    >
+                      {SIZE_OPTS.map((s) => <option key={s} value={s}>{SIZE_LABELS[s]}</option>)}
+                    </select>
+                    <div className="am-inspector-row" style={{ marginTop: 8 }}>
+                      <span className="am-inspector-hint">{editAd.active ? "Switched on" : "Paused: never shows"}</span>
                       <button
-                        className={`am-toggle-ad-btn${selAd.active ? " am-toggle-ad-btn--active" : ""}`}
-                        onClick={() => toggleAd(selAd.id)}
+                        className={`am-toggle-ad-btn${editAd.active ? " am-toggle-ad-btn--active" : ""}`}
+                        onClick={() => toggleAd(editAd.id)}
                       >
-                        {selAd.active ? "● Active" : "❚❚ Paused"}
+                        {editAd.active ? "● Active" : "❚❚ Paused"}
                       </button>
                     </div>
                   </div>
 
+                  {/* Pictures in rotation */}
+                  <div className="am-inspector-section">
+                    <div className="am-inspector-label">Pictures in this ad ({(editAd.creatives ?? []).length})</div>
+                    <p className="am-url-hint" style={{ marginTop: 4 }}>Add as many as you like. Each one has its own link, and visitors see a different picture each time they refresh.</p>
+                    <div className="am-creatives">
+                      {(editAd.creatives ?? []).map((c, i) => (
+                        <div key={c.id} className="am-creative">
+                          <div className="am-creative-head">
+                            <span className="am-creative-title">Picture {i + 1}</span>
+                            <button className="am-clear-media-btn" onClick={() => removeCreative(editAd, c.id)}>Remove</button>
+                          </div>
+                          {c.media ? (
+                            <>
+                              <div className="am-media-preview-wrap"><MediaPreview media={c.media} /></div>
+                              {c.media.name && <p className="am-url-hint">{c.media.name} · saved in this browser</p>}
+                              <label className="am-upload-label am-upload-label--sm">
+                                Replace file
+                                <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => handleFileChange(editAd.id, c.id, e)} />
+                              </label>
+                            </>
+                          ) : (
+                            <label className="am-upload-label">
+                              Upload image, GIF or video
+                              <div className="am-upload-sub">PNG, JPG, GIF, SVG, MP4, WebM · max 10 MB</div>
+                              <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => handleFileChange(editAd.id, c.id, e)} />
+                            </label>
+                          )}
+                          <div className="am-sample-grid" style={{ marginTop: 8 }}>
+                            {(Object.entries(SAMPLE_CREATIVES) as [keyof typeof SAMPLE_CREATIVES, typeof SAMPLE_CREATIVES[keyof typeof SAMPLE_CREATIVES]][]).map(([key, smp]) => (
+                              <button
+                                key={key}
+                                className="am-sample-btn"
+                                style={{ background: smp.color + "55" }}
+                                onClick={() => applySample(editAd.id, c.id, key)}
+                              >{smp.name}</button>
+                            ))}
+                          </div>
+                          <label className="am-dim-label" htmlFor={`am-url-${c.id}`} style={{ marginTop: 10 }}>Opens this link when clicked</label>
+                          <input
+                            id={`am-url-${c.id}`}
+                            type="url"
+                            inputMode="url"
+                            className="am-url-input"
+                            placeholder="https://example.com"
+                            value={c.linkUrl ?? ""}
+                            onChange={(e) => patchCreative(editAd.id, c.id, { linkUrl: e.target.value.trim() || undefined })}
+                          />
+                          {c.linkUrl && !toSafeUrl(c.linkUrl) && (
+                            <p className="am-url-hint am-url-hint--bad">Enter a web address like https://example.com</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <button className="am-add-creative" onClick={() => addCreative(editAd)}>+ Add {(editAd.creatives ?? []).length ? "another" : "a"} picture</button>
+                    <p className="am-url-hint">Links open in a new tab after you publish.</p>
+                  </div>
+
+                  {/* Schedule */}
+                  <div className="am-inspector-section">
+                    <div className="am-inspector-label">How long it runs</div>
+                    <label className="am-sched-toggle">
+                      <input
+                        type="checkbox"
+                        checked={!!editAd.durationDays}
+                        onChange={(e) => setSchedule(editAd, e.target.checked)}
+                        style={{ accentColor: "var(--accent)" }}
+                      />
+                      Show for a set number of days
+                    </label>
+                    {editAd.durationDays ? (
+                      <>
+                        <div className="am-dim-grid" style={{ marginTop: 8 }}>
+                          <div>
+                            <label className="am-dim-label" htmlFor="am-ad-start">Starts</label>
+                            <input
+                              id="am-ad-start"
+                              type="date"
+                              className="am-dim-input"
+                              value={editAd.startsAt ?? ""}
+                              onChange={(e) => { if (e.target.value) updateAd(editAd.id, { startsAt: e.target.value }); }}
+                            />
+                          </div>
+                          <div>
+                            <label className="am-dim-label" htmlFor="am-ad-days">Days</label>
+                            <input
+                              id="am-ad-days"
+                              type="number"
+                              inputMode="numeric"
+                              className="am-dim-input"
+                              min={1}
+                              max={365}
+                              value={editAd.durationDays}
+                              onChange={(e) => {
+                                const n = Math.floor(Number(e.target.value));
+                                if (Number.isFinite(n) && n >= 1) updateAd(editAd.id, { durationDays: Math.min(365, n) });
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <div className="am-preset-pills" style={{ marginTop: 8 }}>
+                          {[7, 14, 30].map((d) => (
+                            <button key={d} className="am-preset-pill" onClick={() => updateAd(editAd.id, { durationDays: d })}>{d} days</button>
+                          ))}
+                        </div>
+                        <p className={`am-run-line am-run-line--${adRunStatus(editAd).state}`}>
+                          {adRunStatus(editAd).label}
+                          {window_ && <span> · {fmtDay(window_.start)} to {fmtDay(window_.end - 86_400_000)}</span>}
+                        </p>
+                        <p className="am-url-hint">Outside these dates the ad is hidden on the site and its slot stays empty. Publish to apply.</p>
+                      </>
+                    ) : (
+                      <p className="am-url-hint">Off: the ad runs until you pause or delete it.</p>
+                    )}
+                  </div>
+
                   {/* Dimensions */}
-                  <div>
-                    <div className="am-inspector-label">Live Dimensions</div>
+                  <div className="am-inspector-section">
+                    <div className="am-inspector-label">Dimensions</div>
                     <div className="am-dim-grid" style={{ marginTop: 8 }}>
                       <div>
-                        <label className="am-dim-label">Width (px)</label>
-                        <input type="number" className="am-dim-input" min={80} max={1200} value={selW}
-                          onChange={(e) => handleInspectorDimChange(selZone.key, "w", Number(e.target.value))} />
+                        <label className="am-dim-label" htmlFor="am-ad-w">Width (px)</label>
+                        <input id="am-ad-w" type="number" inputMode="numeric" className="am-dim-input" min={80} max={1200}
+                          value={editAd.customW ?? SIZE_DEFAULTS[editAd.size].w}
+                          onChange={(e) => handleDimChange(editAd, "w", Number(e.target.value))} />
                       </div>
                       <div>
-                        <label className="am-dim-label">Height (px)</label>
-                        <input type="number" className="am-dim-input" min={30} max={600} value={selH}
-                          onChange={(e) => handleInspectorDimChange(selZone.key, "h", Number(e.target.value))} />
+                        <label className="am-dim-label" htmlFor="am-ad-h">Height (px)</label>
+                        <input id="am-ad-h" type="number" inputMode="numeric" className="am-dim-input" min={30} max={600}
+                          value={editAd.customH ?? SIZE_DEFAULTS[editAd.size].h}
+                          onChange={(e) => handleDimChange(editAd, "h", Number(e.target.value))} />
                       </div>
-                    </div>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-                      <input type="range" className="am-range" min={80} max={1200} value={selW}
-                        onChange={(e) => handleInspectorDimChange(selZone.key, "w", Number(e.target.value))} />
-                      <input type="range" className="am-range" min={30} max={600} value={selH}
-                        onChange={(e) => handleInspectorDimChange(selZone.key, "h", Number(e.target.value))} />
                     </div>
                     <div className="am-preset-pills" style={{ marginTop: 8 }}>
                       {SIZE_PRESETS.map((p) => (
-                        <button key={p.label} className="am-preset-pill" onClick={() => handleInspectorPreset(selZone.key, p.w, p.h)}>{p.label}</button>
+                        <button key={p.label} className="am-preset-pill"
+                          onClick={() => { updateAd(editAd.id, { customW: p.w, customH: p.h }); reload(); }}>{p.label}</button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Media */}
+                  {/* Placement */}
                   <div className="am-inspector-section">
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-                      <div className="am-inspector-label">Media / Creative</div>
-                      {selMedia && (
-                        <button className="am-clear-media-btn" onClick={() => handleRemoveMedia(selZone.key)}>Clear</button>
-                      )}
-                    </div>
-                    {selMedia ? (
-                      <div>
-                        <div className="am-media-preview-wrap">
-                          {selMedia.mediaType === "video"
-                            ? <video src={selMedia.mediaUrl} className="am-media-preview-img" muted controls />
-                            : <img src={selMedia.mediaUrl} alt="" className="am-media-preview-img" />
-                          }
-                        </div>
-                        <label className="am-upload-label" style={{ marginTop: 6 }}>
-                          Replace
-                          <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => handleFileChange(selZone.key, e)} />
-                        </label>
-                      </div>
+                    <div className="am-inspector-label">Where it shows</div>
+                    {placedZonesOf(editAd.id).length === 0 ? (
+                      <p className="am-url-hint">Not placed anywhere yet.</p>
                     ) : (
-                      <label className="am-upload-label">
-                        Upload image or video
-                        <div style={{ fontSize: "0.72rem", color: "var(--ink)", marginTop: 2 }}>PNG, JPG, GIF, SVG, MP4 · max 5 MB</div>
-                        <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => handleFileChange(selZone.key, e)} />
-                      </label>
+                      <ul className="am-placed-list">
+                        {placedZonesOf(editAd.id).map((zk) => {
+                          const z = getZone(zk);
+                          if (!z) return null;
+                          return (
+                            <li key={zk} className="am-placed-item">
+                              <button
+                                className="am-placed-go"
+                                onClick={() => { setSelectedAdId(null); setSelectedZoneKey(zk); setPage(z.page as PageId); }}
+                              >
+                                <span className="am-placed-page">{PAGES.find((p) => p.id === z.page)?.label}</span>
+                                {z.label}
+                              </button>
+                              <button
+                                className="am-btn-icon"
+                                title="Remove from this slot"
+                                aria-label={`Remove from ${z.label}`}
+                                onClick={() => { removeAdFromZone(zk, editAd.id); reload(); }}
+                              ><IconX /></button>
+                            </li>
+                          );
+                        })}
+                      </ul>
                     )}
-                    <div style={{ fontSize: "0.75rem", color: "var(--ink)", margin: "10px 0 6px", fontWeight: 600 }}>Or use a sample:</div>
-                    <div className="am-sample-grid">
-                      {(Object.entries(SAMPLE_CREATIVES) as [keyof typeof SAMPLE_CREATIVES, typeof SAMPLE_CREATIVES[keyof typeof SAMPLE_CREATIVES]][]).map(([key, s]) => (
-                        <button
-                          key={key}
-                          className="am-sample-btn"
-                          style={{ background: s.color + "55" }}
-                          onClick={() => applySample(selZone.key, key)}
-                        >{s.name}</button>
-                      ))}
-                    </div>
+                    <select
+                      className="am-select"
+                      style={{ marginTop: 8 }}
+                      value=""
+                      onChange={(e) => {
+                        const zk = e.target.value;
+                        if (!zk) return;
+                        placeWithChecks(zk, editAd.id);
+                      }}
+                      aria-label="Add to a slot"
+                    >
+                      <option value="">+ Add to a slot…</option>
+                      {PAGES.map((p) => {
+                        const free = AD_ZONES.filter((z) => z.page === p.id && !placedZonesOf(editAd.id).includes(z.key));
+                        if (free.length === 0) return null;
+                        return (
+                          <optgroup key={p.id} label={p.label}>
+                            {free.map((z) => <option key={z.key} value={z.key}>{z.label}</option>)}
+                          </optgroup>
+                        );
+                      })}
+                    </select>
+                    <p className="am-url-hint">Put the same ad in as many slots as you like, or put several ads in one slot to rotate them.</p>
                   </div>
 
-                  {/* Destination URL */}
-                  <div className="am-inspector-section">
-                    <label className="am-inspector-label" style={{ display: "block", marginBottom: 6 }}>Destination URL</label>
-                    <input
-                      type="url"
-                      className="am-url-input"
-                      placeholder="https://example.com"
-                      value={placementLinks[selZone.key] ?? ""}
-                      onChange={(e) => setPlacementLink(selZone.key, e.target.value)}
-                    />
-                    {placementLinks[selZone.key] && !toSafeUrl(placementLinks[selZone.key]) ? (
-                      <p className="am-url-hint am-url-hint--bad">Enter a web address like https://example.com</p>
-                    ) : (
-                      <p className="am-url-hint">Visitors who click the ad open this link in a new tab, after you publish.</p>
-                    )}
-                  </div>
-
-                  <button className="am-remove-btn" onClick={() => handleRemove(selZone.key)}>
-                    Remove from Slot
+                  <button
+                    className="am-remove-btn"
+                    onClick={() => { deleteAd(editAd.id); setSelectedAdId(null); reload(); }}
+                  >
+                    Delete this ad
                   </button>
                 </div>
               </>
-            ) : selZone && !selAd ? (
-              /* Case 2: Empty zone selected */
+            ) : selZone ? (
+              /* ── Slot panel ── */
               <>
-                <div className="am-inspector-header am-inspector-header--empty">
+                <div className={`am-inspector-header ${zoneAds.length ? "am-inspector-header--filled" : "am-inspector-header--empty"}`}>
                   <div>
-                    <div className="am-inspector-sublabel">Empty Slot · {PAGES.find((p) => p.id === selZone.page)?.label}</div>
+                    <div className="am-inspector-sublabel">{PAGES.find((p) => p.id === selZone.page)?.label} · {zoneAds.length ? "Slot" : "Empty slot"}</div>
                     <div className="am-inspector-title">{selZone.label}</div>
                   </div>
-                  <button className="am-deselect-btn" onClick={() => setSelectedZoneKey(null)}><IconX /></button>
+                  <button className="am-deselect-btn" onClick={closeInspector} aria-label="Close"><IconX /></button>
                 </div>
                 <div className="am-inspector-body">
-                  <div className="am-inspector-label">Quick Assign from Library</div>
-                  {ads.length === 0 ? (
-                    <p className="am-empty" style={{ textAlign: "left" }}>No ads in library yet.</p>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-                      {ads.map((ad) => (
-                        <button key={ad.id} className="am-assign-card" onClick={() => handleAssign(selZone.key, ad.id)}>
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>{ad.name}</div>
-                            <div style={{ fontSize: "0.72rem", color: "var(--ink)" }}>{SIZE_DEFAULTS[ad.size].w}×{SIZE_DEFAULTS[ad.size].h}px</div>
-                          </div>
-                          <span className="am-assign-place-btn">Place</span>
-                        </button>
-                      ))}
+                  {zoneAds.length > 0 && (
+                    <div>
+                      <div className="am-inspector-label">In rotation ({zoneAds.length})</div>
+                      <ul className="am-zone-ads">
+                        {zoneAds.map((ad) => (
+                          <li key={ad.id} className="am-zone-ad">
+                            <AdThumb ad={ad} />
+                            <span className="am-zone-ad-info">
+                              <span className="am-zone-ad-name">{ad.name}</span>
+                              <span className="am-zone-ad-meta">
+                                {ad.active ? "Active" : "Paused"}
+                                {adRunStatus(ad).state !== "always" && <> · {adRunStatus(ad).label}</>}
+                              </span>
+                            </span>
+                            <button className="am-btn-icon" title="Edit ad" aria-label={`Edit ${ad.name}`} onClick={() => openAdEditor(ad.id)}><IconEdit /></button>
+                            <button
+                              className="am-btn-icon am-btn-icon--danger"
+                              title="Remove from slot"
+                              aria-label={`Remove ${ad.name} from slot`}
+                              onClick={() => { removeAdFromZone(selZone.key, ad.id); reload(); }}
+                            ><IconX /></button>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="am-url-hint">
+                        {zoneAds.length > 1
+                          ? "Visitors see one of these at random, and a different one each time they refresh."
+                          : "Add more ads below to rotate them in this slot."}
+                      </p>
                     </div>
                   )}
+
+                  <div>
+                    <div className="am-inspector-label">{zoneAds.length ? "Add another ad" : "Quick assign from library"}</div>
+                    {ads.filter((a) => !zoneAds.some((z) => z.id === a.id)).length === 0 ? (
+                      <p className="am-empty" style={{ textAlign: "left" }}>
+                        {ads.length === 0 ? "No ads in library yet." : "Every ad is already in this slot."}
+                      </p>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
+                        {ads.filter((a) => !zoneAds.some((z) => z.id === a.id)).map((ad) => (
+                          <button key={ad.id} className="am-assign-card" onClick={() => placeWithChecks(selZone.key, ad.id)}>
+                            <div>
+                              <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>{ad.name}</div>
+                              <div style={{ fontSize: "0.72rem", color: "var(--ink)" }}>{ad.customW ?? SIZE_DEFAULTS[ad.size].w}×{ad.customH ?? SIZE_DEFAULTS[ad.size].h}px</div>
+                            </div>
+                            <span className="am-assign-place-btn">Place</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </>
             ) : (
-              /* Case 3: Nothing selected — page summary */
+              /* ── Page summary ── */
               <>
                 <div className="am-inspector-header am-inspector-header--default">
                   <div>
@@ -1006,22 +1263,22 @@ export default function AdminAdsPage() {
                       <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true" style={{ display: "block", margin: "0 auto 8px" }}><rect x="3" y="5" width="18" height="14" /><path d="M3 9h18M8 13h8" strokeDasharray="2 2" /></svg>
                       <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>No ads placed here yet</div>
                       <p style={{ fontSize: "0.78rem", color: "var(--ink)", marginTop: 4 }}>
-                        Drag an ad from the library or click a dashed slot to assign.
+                        Tap a dashed slot in the preview, or open an ad and use “Add to a slot”.
                       </p>
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                      {currentPagePlacements.map(([zKey, adId]) => {
-                        const ad = ads.find((a) => a.id === adId);
+                      {currentPagePlacements.map(([zKey, ids]) => {
                         const zone = getZone(zKey);
-                        if (!ad || !zone) return null;
+                        const zAds = ids.map((id) => ads.find((a) => a.id === id)).filter((a): a is Ad => !!a);
+                        if (!zone || zAds.length === 0) return null;
                         return (
-                          <button key={zKey} className="am-slot-summary" onClick={() => setSelectedZoneKey(zKey)}>
+                          <button key={zKey} className="am-slot-summary" onClick={() => handleZoneClick(zKey)}>
                             <div>
                               <div style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--accent)", textTransform: "uppercase", letterSpacing: "0.06em" }}>{zone.label}</div>
-                              <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>{ad.name}</div>
+                              <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>{zAds.map((a) => a.name).join(", ")}</div>
                               <div style={{ fontSize: "0.72rem", color: "var(--ink)" }}>
-                                {ad.customW ?? SIZE_DEFAULTS[ad.size].w}×{ad.customH ?? SIZE_DEFAULTS[ad.size].h}px
+                                {zAds.length > 1 ? `${zAds.length} ads rotating` : "1 ad"}
                               </div>
                             </div>
                             <span style={{ fontSize: "0.78rem", fontWeight: 600 }}>Edit →</span>
@@ -1032,7 +1289,7 @@ export default function AdminAdsPage() {
                   )}
                   <div className="am-tip-card">
                     <div className="am-tip-title">Studio tip</div>
-                    Drag an ad from the library onto the preview, or toggle <strong>Slots</strong> and click any dashed area to assign directly from the inspector.
+                    Tap an ad in the library to edit its image, link and run dates. Put two or more ads in one slot and each page refresh shows a different one.
                   </div>
                 </div>
               </>
@@ -1060,24 +1317,33 @@ export default function AdminAdsPage() {
       )}
 
       {uploadModal && typeof document !== "undefined" && createPortal(
-        <div className="am-modal-bg" onClick={() => setUploadModal(null)}>
+        <div className="am-modal-bg" onClick={() => { if (!uploading) closeUpload(); }}>
           <div className="am-modal am-upload-modal" onClick={(e) => e.stopPropagation()}>
             <h2>Preview</h2>
             <div className="am-upload-preview">
               {uploadModal.mediaType === "video"
-                ? <video src={uploadModal.dataUrl} controls className="am-upload-media" />
-                : <img src={uploadModal.dataUrl} alt="Ad preview" className="am-upload-media" />
+                ? <video src={uploadModal.previewUrl} controls muted className="am-upload-media" />
+                // eslint-disable-next-line @next/next/no-img-element
+                : <img src={uploadModal.previewUrl} alt="Ad preview" className="am-upload-media" />
               }
             </div>
             <p className="am-upload-meta">{uploadModal.file.name} · {formatFileSize(uploadModal.file.size)}</p>
             <div className="am-modal-actions">
-              <button className="btn btn-primary btn-sm" onClick={confirmUpload}>Save</button>
-              <button className="btn btn-line btn-sm" onClick={() => setUploadModal(null)}>Cancel</button>
+              <button className="btn btn-primary btn-sm" onClick={confirmUpload} disabled={uploading}>{uploading ? "Saving…" : "Save to ad"}</button>
+              <button className="btn btn-line btn-sm" onClick={closeUpload} disabled={uploading}>Cancel</button>
             </div>
           </div>
         </div>,
         document.body
       )}
+
+      {/* Phone: publish bar pinned to the bottom of the screen (the header copy is hidden there). */}
+      <div className="am-actionbar">
+        {hasUnsaved && (
+          <span className="am-unsaved-pill"><span className="am-unsaved-dot" />Unsaved</span>
+        )}
+        <button className="am-publish-btn" onClick={handleSave}><IconCheck /> Publish Changes</button>
+      </div>
 
       {toast && <div className="am-toast">{toast}</div>}
     </div>

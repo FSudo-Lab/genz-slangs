@@ -83,6 +83,21 @@ export interface Result {
 
 export type AdSize = "leaderboard" | "rectangle" | "banner";
 
+/** An ad's image, GIF or video. Uploads live in the browser's IndexedDB cache (key); small built-in samples are inline (url). */
+export interface AdMedia {
+  type: "image" | "video";
+  key?: string;
+  url?: string;
+  name?: string;
+}
+
+/** One picture/GIF/video plus the page it opens when clicked. */
+export interface AdCreative {
+  id: string;
+  media?: AdMedia;
+  linkUrl?: string;
+}
+
 export interface Ad {
   id: string;
   name: string;
@@ -91,9 +106,13 @@ export interface Ad {
   customH?: number;
   active: boolean;
   createdAt: string;
-}
-
-export interface PlacementMedia {
-  mediaUrl: string;
-  mediaType: "image" | "video";
+  /** Pictures/videos this ad rotates through, each with its own link. They travel with the ad to every slot. */
+  creatives?: AdCreative[];
+  /** @deprecated single creative from older saves; migrated into `creatives` on load. */
+  media?: AdMedia;
+  /** @deprecated see `media`. */
+  linkUrl?: string;
+  /** Optional run window: starts at the beginning of this local date (YYYY-MM-DD) and lasts this many days. */
+  startsAt?: string;
+  durationDays?: number;
 }
