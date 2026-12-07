@@ -2,19 +2,16 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import AdSlot from "@/components/AdSlot";
 import CountUp from "@/components/CountUp";
 import SearchBox from "@/components/SearchBox";
 import SlangCard from "@/components/SlangCard";
-import WordField from "@/components/WordField";
 import { useStore } from "@/lib/store";
 
 export default function HomePage() {
-  const { approved, currentUser, topViewed } = useStore();
+  const { approved, topViewed, getUser } = useStore();
 
   const byViews = useMemo(() => [...approved].sort((a, b) => b.views - a.views), [approved]);
   const trending = byViews.slice(0, 6);
-  const fieldWords = useMemo(() => byViews.slice(0, 24).map((s) => s.word), [byViews]);
   const totalViews = useMemo(() => approved.reduce((n, s) => n + s.views, 0), [approved]);
   const contributors = useMemo(() => new Set(approved.map((s) => s.authorId)).size, [approved]);
 
@@ -24,26 +21,27 @@ export default function HomePage() {
     const sorted = [...approved].sort((a, b) => a.slug.localeCompare(b.slug));
     return sorted[Math.floor(Date.now() / 86_400_000) % sorted.length];
   }, [approved]);
+  const wotdAuthor = wotd ? getUser(wotd.authorId) : undefined;
+  const wotdDate = wotd
+    ? new Date(wotd.createdAt).toLocaleDateString("en-US", { month: "short", day: "2-digit" }).toUpperCase()
+    : "";
 
   return (
     <>
       <div className="hero-wrap">
-        <WordField words={fieldWords} />
         <section className="container hero">
-          <div>
+          <div className="hero-main">
+            <span className="kicker">Index of contemporary vernacular</span>
             <h1 className="hero-title">
               <span className="line">
-                <span>Gen Z slang,</span>
+                <span>Gen Archives,</span>
               </span>
               <span className="line">
-                <span>explained.</span>
+                <span><em>where slang lives.</em></span>
               </span>
             </h1>
-            <svg className="squiggle" viewBox="0 0 460 20" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M4 12 C 40 2, 70 22, 110 11 S 180 2, 220 12 S 290 22, 330 11 S 400 3, 440 12" />
-            </svg>
             <p className="hero-sub">
-              Look up what your feed keeps saying. Every word has a meaning, an example, and an admin check. No account needed to browse.
+              An editorial record of what your feed keeps saying. Every word has a plain-English meaning, a real example, and an admin check. No account needed to browse.
             </p>
             <SearchBox />
             <div className="hero-actions">
@@ -71,20 +69,36 @@ export default function HomePage() {
           </div>
 
           {wotd && (
-            <Link href={`/word/${wotd.slug}`} className="wotd">
-              <small>Word of the day</small>
-              <h3>{wotd.word}</h3>
-              <p>{wotd.meaning}</p>
-              <span className="go">
-                See how it&apos;s used <span>→</span>
-              </span>
-            </Link>
+            <div className="hero-aside">
+              <Link href={`/word/${wotd.slug}`} className="wotd">
+                <div className="wotd-head">
+                  <span className="wotd-kicker">Word of the day</span>
+                  <span className="wotd-stats">
+                    {wotdDate} · {wotd.views.toLocaleString()} views
+                  </span>
+                </div>
+                <div className="wotd-word-wrap">
+                  <h3>{wotd.word}</h3>
+                  <span className="wotd-cat">{wotd.category}</span>
+                </div>
+                <p className="wotd-meaning">{wotd.meaning}</p>
+                {wotd.example && (
+                  <blockquote className="wotd-example">
+                    “{wotd.example}”
+                  </blockquote>
+                )}
+                <div className="wotd-foot">
+                  <span className="wotd-author">
+                    {wotdAuthor ? `Submitted by @${wotdAuthor.username}` : "Verified entry"}
+                  </span>
+                  <span className="go">
+                    See how it&apos;s used <span>→</span>
+                  </span>
+                </div>
+              </Link>
+            </div>
           )}
         </section>
-      </div>
-
-      <div className="ad-wrap" data-ad-zone="home:hero-bottom">
-        <AdSlot zone="home:hero-bottom" />
       </div>
 
       <section className="container section">
@@ -94,16 +108,12 @@ export default function HomePage() {
             See all {approved.length} words
           </Link>
         </div>
-        <div className="grid">
+        <div className="dict-grid cols-3">
           {trending.map((s) => (
             <SlangCard key={s.id} slang={s} />
           ))}
         </div>
       </section>
-
-      <div className="container ad-wrap" data-ad-zone="home:after-trending">
-        <AdSlot zone="home:after-trending" />
-      </div>
 
       <section className="container section">
         <div className="section-head">
@@ -124,10 +134,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      <div className="container ad-wrap" data-ad-zone="home:after-steps">
-        <AdSlot zone="home:after-steps" />
-      </div>
 
       <section className="container section">
         <div className="section-head">
@@ -152,10 +158,6 @@ export default function HomePage() {
           ))}
         </div>
       </section>
-
-      <div className="container ad-wrap" data-ad-zone="home:above-cta">
-        <AdSlot zone="home:above-cta" />
-      </div>
 
       <section className="container">
         <div className="cta-band">

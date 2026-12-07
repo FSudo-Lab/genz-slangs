@@ -50,8 +50,8 @@ export default function AdSlot({ zone }: AdSlotProps) {
         <>
           <span className="ad-slot__label">Ad</span>
           <p className="ad-slot__cta">Put Your Ad Here</p>
-          <a href="mailto:ads@genzarchives.com" className="ad-slot__email" aria-label="Contact us about advertising">
-            ads@genzarchives.com
+          <a href="mailto:ads@genarchives.com" className="ad-slot__email" aria-label="Contact us about advertising">
+            ads@genarchives.com
           </a>
           <span className="ad-slot__size">{label}</span>
         </>
