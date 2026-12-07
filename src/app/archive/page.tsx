@@ -37,10 +37,13 @@ function ArchiveInner() {
   const [sortOpen, setSortOpen] = useState(false);
   const [gridCols, setGridCols] = useState<2 | 3>(2);
   const [draggingCats, setDraggingCats] = useState(false);
+  const [draggingLetters, setDraggingLetters] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const catsRef = useRef<HTMLDivElement | null>(null);
+  const lettersRef = useRef<HTMLDivElement | null>(null);
   const sortWrapRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef({ down: false, startX: 0, scrollLeft: 0, moved: false });
+  const letterDragRef = useRef({ down: false, startX: 0, scrollLeft: 0, moved: false });
 
   useEffect(() => { saveFilters({ q, category, sort, letter }); }, [q, category, sort, letter]);
 
@@ -250,7 +253,44 @@ function ArchiveInner() {
         </div>
 
         {showLetters && (
-          <div className="am-letters" role="group" aria-label="Filter by letter">
+          <div
+            ref={lettersRef}
+            className={`am-letters ${draggingLetters ? "dragging" : ""}`}
+            role="group"
+            aria-label="Filter by letter"
+            onPointerDown={(e) => {
+              if (e.pointerType !== "mouse" || !lettersRef.current) return;
+              letterDragRef.current = { down: true, startX: e.clientX, scrollLeft: lettersRef.current.scrollLeft, moved: false };
+            }}
+            onPointerMove={(e) => {
+              if (!letterDragRef.current.down || !lettersRef.current) return;
+              const dx = e.clientX - letterDragRef.current.startX;
+              if (Math.abs(dx) > 4) {
+                letterDragRef.current.moved = true;
+                if (!draggingLetters) setDraggingLetters(true);
+                lettersRef.current.scrollLeft = letterDragRef.current.scrollLeft - dx;
+              }
+            }}
+            onPointerUp={() => {
+              letterDragRef.current.down = false;
+              setDraggingLetters(false);
+            }}
+            onPointerCancel={() => {
+              letterDragRef.current.down = false;
+              setDraggingLetters(false);
+            }}
+            onPointerLeave={() => {
+              letterDragRef.current.down = false;
+              setDraggingLetters(false);
+            }}
+            onClickCapture={(e) => {
+              if (letterDragRef.current.moved) {
+                e.preventDefault();
+                e.stopPropagation();
+                letterDragRef.current.moved = false;
+              }
+            }}
+          >
             <button className={`am-letter am-all ${letter === null ? "on" : ""}`} onClick={() => setLetter(null)}>
               All
             </button>
