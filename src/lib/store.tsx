@@ -11,8 +11,11 @@ import {
   type ReactNode,
 } from "react";
 import { SEED_SLANGS, SEED_USERS } from "./seed";
-import type { Ad, AdSize, AppNotification, LeaderRow, NotificationType, PlacementMedia, Result, Slang, SubmitInput, User } from "./types";
+import { CATEGORIES } from "./types";
+import type { Ad, AdSize, AppNotification, LeaderRow, NotificationType, Result, Slang, SubmitInput, User } from "./types";
 import { slugify } from "./utils";
+import { isAdLive } from "./adSchedule";
+import { pruneAdMedia } from "./adMedia";
 
 /**
  * Client-side mock "backend" for the MVP.
@@ -29,8 +32,9 @@ interface PersistedState {
   notifications: AppNotification[];
   currentUserId: string | null;
   ads: Ad[];
-  adPlacements: Record<string, string>; // zone key → ad id
-  placementMedia: Record<string, PlacementMedia>; // zone key → uploaded media
+  publishedAds: Ad[]; // live copy of the ads (creative, link, schedule) public pages use
+  adPlacements: Record<string, string[]>; // zone key → ad ids that rotate there (draft)
+  publishedPlacements: Record<string, string[]>; // zone key → ad ids (live)
 }
 
 interface Toast {
@@ -57,31 +61,34 @@ interface Store {
   markAllNotificationsRead: () => void;
   toasts: Toast[];
   ads: Ad[];
-  adPlacements: Record<string, string>;
-  placementMedia: Record<string, PlacementMedia>;
+  publishedAds: Ad[];
+  adPlacements: Record<string, string[]>;
+  publishedPlacements: Record<string, string[]>;
   getUser: (id: string) => User | undefined;
   getBySlug: (slug: string) => Slang | undefined;
-  getZoneAd: (zone: string) => Ad | null;
-  getZoneMedia: (zone: string) => PlacementMedia | null;
+  /** Ads that rotate in a zone. Live: published + active + inside its run dates. Draft: every active placed ad. */
+  getZoneAds: (zone: string, draft?: boolean) => Ad[];
   login: (email: string, password: string) => Result;
   signup: (username: string, email: string, password: string) => Result;
   logout: () => void;
   submit: (input: SubmitInput) => Result;
   resubmit: (id: string, input: SubmitInput) => Result;
-  approve: (id: string) => void;
+  approve: (id: string) => Result;
   reject: (id: string, reason: string) => void;
   recordView: (id: string) => void;
   resetDemo: () => void;
   dismissToast: (id: number) => void;
   pushToast: (message: string, tone?: "ok" | "error") => void;
-  createAd: (name: string, size: AdSize) => void;
-  updateAd: (id: string, updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH">>) => void;
-  setPlacementMedia: (zone: string, mediaUrl: string, mediaType: "image" | "video") => void;
-  clearPlacementMedia: (zone: string) => void;
+  createAd: (name: string, size: AdSize) => string;
+  updateAd: (
+    id: string,
+    updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH" | "creatives" | "startsAt" | "durationDays">>,
+  ) => void;
   toggleAd: (id: string) => void;
   deleteAd: (id: string) => void;
   placeAd: (zone: string, adId: string) => void;
-  removeAdFromZone: (zone: string) => void;
+  removeAdFromZone: (zone: string, adId?: string) => void;
+  publishPlacements: () => void;
 }
 
 const StoreContext = createContext<Store | null>(null);
@@ -92,9 +99,69 @@ const initialState = (): PersistedState => ({
   notifications: [],
   currentUserId: null,
   ads: [],
+  publishedAds: [],
   adPlacements: {},
-  placementMedia: {},
+  publishedPlacements: {},
 });
+
+type Json = Record<string, unknown>;
+const isObj = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Normalise saved ad data, including older saves (one ad per zone, media/links keyed by zone). */
+function migrateAds(parsed: Json): Pick<PersistedState, "ads" | "publishedAds" | "adPlacements" | "publishedPlacements"> {
+  const toLists = (v: unknown): Record<string, string[]> => {
+    const out: Record<string, string[]> = {};
+    if (!isObj(v)) return out;
+    for (const [zone, val] of Object.entries(v)) {
+      if (Array.isArray(val)) out[zone] = val.filter((x): x is string => typeof x === "string");
+      else if (typeof val === "string" && val) out[zone] = [val];
+    }
+    return out;
+  };
+  const ads: Ad[] = Array.isArray(parsed.ads) ? (parsed.ads as Ad[]).map((a) => ({ ...a })) : [];
+  const placements = toLists(parsed.adPlacements);
+  const hadPublished = isObj(parsed.publishedPlacements);
+  const published = hadPublished ? toLists(parsed.publishedPlacements) : { ...placements };
+
+  // Legacy: creative and link used to be stored per zone. Move them onto the ad.
+  const legacyMedia = isObj(parsed.placementMedia) ? (parsed.placementMedia as Record<string, { mediaUrl?: string; mediaType?: "image" | "video" }>) : {};
+  const legacyLinks = isObj(parsed.placementLinks) ? (parsed.placementLinks as Record<string, string>) : {};
+  const legacyLive = isObj(parsed.publishedLinks) ? (parsed.publishedLinks as Record<string, string>) : legacyLinks;
+  let publishedAds: Ad[];
+  if (Array.isArray(parsed.publishedAds)) {
+    publishedAds = (parsed.publishedAds as Ad[]).map((a) => ({ ...a }));
+  } else {
+    publishedAds = ads.map((a) => ({ ...a }));
+  }
+  const apply = (list: Ad[], zones: Record<string, string[]>, links: Record<string, string>) => {
+    for (const [zone, ids] of Object.entries(zones)) {
+      for (const id of ids) {
+        const ad = list.find((a) => a.id === id);
+        if (!ad) continue;
+        const m = legacyMedia[zone];
+        if (!ad.media && m?.mediaUrl) ad.media = { type: m.mediaType ?? "image", url: m.mediaUrl };
+        if (!ad.linkUrl && links[zone]) ad.linkUrl = links[zone];
+      }
+    }
+  };
+  if (Object.keys(legacyMedia).length || Object.keys(legacyLinks).length) {
+    apply(ads, placements, legacyLinks);
+    if (!Array.isArray(parsed.publishedAds)) apply(publishedAds, published, legacyLive);
+  }
+  // One ad now holds several creatives; fold the old single media/link into the first one.
+  const toCreatives = (list: Ad[]) => {
+    for (const a of list) {
+      if (!Array.isArray(a.creatives)) {
+        a.creatives = a.media || a.linkUrl ? [{ id: `c-${a.id}`, media: a.media, linkUrl: a.linkUrl }] : [];
+      }
+      delete a.media;
+      delete a.linkUrl;
+    }
+  };
+  toCreatives(ads);
+  toCreatives(publishedAds);
+  return { ads, publishedAds, adPlacements: placements, publishedPlacements: published };
+}
 
 /** Build a notification for the author of a slang entry (GA-09). */
 function makeNotification(slang: Slang, type: NotificationType, detail?: string): AppNotification {
@@ -102,8 +169,8 @@ function makeNotification(slang: Slang, type: NotificationType, detail?: string)
     submitted: { title: "Submission received", message: `"${slang.word}" is now waiting for admin review.` },
     approved: { title: "Approved!", message: `"${slang.word}" is now live in the archive.` },
     rejected: {
-      title: "Needs changes",
-      message: `"${slang.word}" wasn't approved${detail ? `: ${detail}` : "."}`,
+      title: "Rejected",
+      message: `"${slang.word}" was rejected${detail ? `: ${detail}` : "."}`,
     },
   };
   return {
@@ -134,9 +201,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setState({
             ...parsed,
             notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-            ads: Array.isArray(parsed.ads) ? parsed.ads : [],
-            adPlacements: parsed.adPlacements && typeof parsed.adPlacements === "object" ? parsed.adPlacements : {},
-            placementMedia: parsed.placementMedia && typeof parsed.placementMedia === "object" ? parsed.placementMedia : {},
+            ...migrateAds(parsed as unknown as Json),
           });
         }
       }
@@ -154,6 +219,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       /* storage full or blocked */
     }
   }, [state, ready]);
+
+  // Drop cached ad files that no ad (draft or live) points to any more.
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => {
+      const keep = new Set<string>();
+      for (const a of [...state.ads, ...state.publishedAds]) for (const c of a.creatives ?? []) if (c.media?.key) keep.add(c.media.key);
+      void pruneAdMedia(keep);
+    }, 2000);
+    return () => window.clearTimeout(t);
+  }, [state.ads, state.publishedAds, ready]);
 
   const pushToast = useCallback((message: string, tone: Toast["tone"] = "ok") => {
     const id = ++toastId.current;
@@ -175,7 +251,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () =>
       state.slangs
         .filter((s) => s.status === "pending")
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)), // newest submission first
     [state.slangs],
   );
   const mySubmissions = useMemo(
@@ -386,10 +462,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const approve = useCallback(
-    (id: string) => {
-      if (currentUser?.role !== "admin") return;
+    (id: string): Result => {
+      if (currentUser?.role !== "admin") return { ok: false, error: "Only admins can approve words." };
       const target = state.slangs.find((x) => x.id === id);
-      if (!target || target.status === "approved") return;
+      if (!target) return { ok: false, error: "That word no longer exists." };
+      if (target.status === "approved") return { ok: false, error: "That word is already approved." };
+      // Same content rules as submitting, plus a check that it won't clash with a word already live.
+      const check = validate(
+        { word: target.word, meaning: target.meaning, example: target.example, origin: target.origin, category: target.category },
+        id,
+      );
+      if (!check.ok) return check;
+      if (!CATEGORIES.includes(target.category)) return { ok: false, error: "Pick a valid category before approving." };
+      if (state.slangs.some((x) => x.id !== id && x.status === "approved" && x.slug === slugify(target.word)))
+        return { ok: false, error: "A word with the same spelling is already live in the archive." };
       setState((s) => ({
         ...s,
         notifications: [makeNotification(target, "approved"), ...s.notifications],
@@ -400,8 +486,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       }));
       pushToast("Approved. It's now live in the archive.");
+      return { ok: true };
     },
-    [currentUser, state.slangs, pushToast],
+    [currentUser, state.slangs, validate, pushToast],
   );
 
   const reject = useCallback(
@@ -453,51 +540,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [state.slangs],
   );
 
-  const getZoneAd = useCallback(
-    (zone: string): Ad | null => {
-      const adId = state.adPlacements[zone];
-      if (!adId) return null;
-      const ad = state.ads.find((a) => a.id === adId);
-      return ad?.active ? ad : null;
+  const getZoneAds = useCallback(
+    (zone: string, draft = false): Ad[] => {
+      const ids = (draft ? state.adPlacements : state.publishedPlacements)[zone] ?? [];
+      const pool = draft ? state.ads : state.publishedAds;
+      const now = Date.now();
+      const out: Ad[] = [];
+      for (const id of ids) {
+        const ad = pool.find((a) => a.id === id);
+        if (!ad) continue;
+        if (draft ? ad.active : isAdLive(ad, now)) out.push(ad);
+      }
+      return out;
     },
-    [state.ads, state.adPlacements],
+    [state.ads, state.publishedAds, state.adPlacements, state.publishedPlacements],
   );
 
-  const getZoneMedia = useCallback(
-    (zone: string): PlacementMedia | null => state.placementMedia[zone] ?? null,
-    [state.placementMedia],
-  );
-
-  const setPlacementMedia = useCallback((zone: string, mediaUrl: string, mediaType: "image" | "video") => {
-    setState((s) => ({ ...s, placementMedia: { ...s.placementMedia, [zone]: { mediaUrl, mediaType } } }));
-  }, []);
-
-  const clearPlacementMedia = useCallback((zone: string) => {
-    setState((s) => {
-      const pm = { ...s.placementMedia };
-      delete pm[zone];
-      return { ...s, placementMedia: pm };
-    });
-  }, []);
-
-  const createAd = useCallback((name: string, size: AdSize) => {
+  const createAd = useCallback((name: string, size: AdSize): string => {
     const ad: Ad = {
-      id: `ad-${Date.now().toString(36)}`,
+      id: `ad-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
       name: name.trim(),
       size,
       active: true,
       createdAt: new Date().toISOString(),
+      creatives: [],
     };
     setState((s) => ({ ...s, ads: [...s.ads, ad] }));
     pushToast(`Ad "${ad.name}" created.`);
+    return ad.id;
   }, [pushToast]);
 
-  const updateAd = useCallback((id: string, updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH">>) => {
-    setState((s) => ({
-      ...s,
-      ads: s.ads.map((a) => a.id === id ? { ...a, ...updates } : a),
-    }));
-  }, []);
+  const updateAd = useCallback(
+    (
+      id: string,
+      updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH" | "creatives" | "startsAt" | "durationDays">>,
+    ) => {
+      setState((s) => ({
+        ...s,
+        ads: s.ads.map((a) => {
+          if (a.id !== id) return a;
+          const next: Ad = { ...a, ...updates };
+          // Clearing a field sends undefined: drop the key so it doesn't linger.
+          for (const k of Object.keys(updates) as (keyof typeof updates)[]) {
+            if (updates[k] === undefined) delete (next as unknown as Json)[k];
+          }
+          return next;
+        }),
+      }));
+    },
+    [],
+  );
 
   const toggleAd = useCallback((id: string) => {
     setState((s) => ({
@@ -508,27 +600,44 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const deleteAd = useCallback((id: string) => {
     setState((s) => {
-      const placements = { ...s.adPlacements };
-      const pm = { ...s.placementMedia };
-      for (const zone of Object.keys(placements)) {
-        if (placements[zone] === id) { delete placements[zone]; delete pm[zone]; }
-      }
-      return { ...s, ads: s.ads.filter((a) => a.id !== id), adPlacements: placements, placementMedia: pm };
+      const strip = (p: Record<string, string[]>) => {
+        const out: Record<string, string[]> = {};
+        for (const [zone, ids] of Object.entries(p)) {
+          const rest = ids.filter((x) => x !== id);
+          if (rest.length) out[zone] = rest;
+        }
+        return out;
+      };
+      // Live copy stays until the next publish, so deleting a draft never changes the public site early.
+      return { ...s, ads: s.ads.filter((a) => a.id !== id), adPlacements: strip(s.adPlacements) };
     });
     pushToast("Ad deleted.");
   }, [pushToast]);
 
-  const placeAd = useCallback((zone: string, adId: string) => {
-    setState((s) => ({ ...s, adPlacements: { ...s.adPlacements, [zone]: adId } }));
+  // Ad Manager edits are drafts; public pages only change when the admin publishes.
+  const publishPlacements = useCallback(() => {
+    setState((s) => ({
+      ...s,
+      publishedAds: s.ads.map((a) => ({ ...a })),
+      publishedPlacements: Object.fromEntries(Object.entries(s.adPlacements).map(([z, ids]) => [z, [...ids]])),
+    }));
   }, []);
 
-  const removeAdFromZone = useCallback((zone: string) => {
+  const placeAd = useCallback((zone: string, adId: string) => {
+    setState((s) => {
+      const cur = s.adPlacements[zone] ?? [];
+      if (cur.includes(adId)) return s;
+      return { ...s, adPlacements: { ...s.adPlacements, [zone]: [...cur, adId] } };
+    });
+  }, []);
+
+  const removeAdFromZone = useCallback((zone: string, adId?: string) => {
     setState((s) => {
       const placements = { ...s.adPlacements };
-      const pm = { ...s.placementMedia };
-      delete placements[zone];
-      delete pm[zone];
-      return { ...s, adPlacements: placements, placementMedia: pm };
+      const rest = adId ? (placements[zone] ?? []).filter((x) => x !== adId) : [];
+      if (rest.length) placements[zone] = rest;
+      else delete placements[zone];
+      return { ...s, adPlacements: placements };
     });
   }, []);
 
@@ -549,12 +658,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     markAllNotificationsRead,
     toasts,
     ads: state.ads,
+    publishedAds: state.publishedAds,
     adPlacements: state.adPlacements,
-    placementMedia: state.placementMedia,
+    publishedPlacements: state.publishedPlacements,
     getUser,
     getBySlug: getBySlugFinal,
-    getZoneAd,
-    getZoneMedia,
+    getZoneAds,
     login,
     signup,
     logout,
@@ -572,8 +681,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     deleteAd,
     placeAd,
     removeAdFromZone,
-    setPlacementMedia,
-    clearPlacementMedia,
+    publishPlacements,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

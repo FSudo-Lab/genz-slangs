@@ -1,6 +1,7 @@
 "use client";
 
 import Logo from "@/components/Logo";
+import NotificationBell from "@/components/NotificationBell";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -28,15 +29,18 @@ export default function Navbar() {
     { href: "/archive", label: "Archive" },
     { href: "/leaderboard", label: "Top 10" },
     ...(currentUser ? [{ href: "/my-submissions", label: "My words" }] : []),
-    ...(currentUser?.role === "admin" ? [
-    { href: "/admin", label: "Review", badge: pending.length },
-    { href: "/admin/ads", label: "Ads" },
-  ] : []),
+    ...(currentUser?.role === "admin"
+      ? [
+          { href: "/admin", label: "Review", badge: pending.length },
+          { href: "/admin/ads", label: "Ads" },
+        ]
+      : []),
   ];
 
   const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const activeHref = links.find((l) => isActive(l.href))?.href;
+  // Most specific match wins, so /admin/ads highlights "Ads" rather than "Review".
+  const activeHref = links.filter((l) => isActive(l.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   // Slide the highlighter under the active link (measured once per change, no per-frame work).
   useEffect(() => {
@@ -61,16 +65,17 @@ export default function Navbar() {
 
   return (
     <header className="nav" ref={headerRef}>
+      <div className="nav-main">
       <div className="container">
         <div className="nav-pill">
           <Link href="/" className="brand">
-            <Logo height={44} />
+            <Logo height={40} />
           </Link>
 
           <nav className="nav-links" aria-label="Main" ref={linksRef} style={{ ["--x" as string]: `${slider.x}px`, ["--w" as string]: `${slider.w}px`, ["--o" as string]: slider.o } as CSSProperties}>
             <span className="nav-slider" aria-hidden="true" />
             {links.map((l) => (
-              <Link key={l.href} href={l.href} data-href={l.href} className={`nav-link ${isActive(l.href) ? "active" : ""}`}>
+              <Link key={l.href} href={l.href} data-href={l.href} className={`nav-link ${l.href === activeHref ? "active" : ""}`}>
                 {l.label}
                 {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
               </Link>
@@ -80,6 +85,7 @@ export default function Navbar() {
           <div className="nav-actions">
             {currentUser ? (
               <>
+                <NotificationBell className="notif-desktop" />
                 <span className="user-chip">
                   <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
                   {currentUser.username}
@@ -102,6 +108,8 @@ export default function Navbar() {
               </>
             )}
           </div>
+
+          <NotificationBell className="notif-mobile" />
 
           <button className={`menu-toggle ${open ? "open" : ""}`} aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <span />
@@ -128,7 +136,7 @@ export default function Navbar() {
 
         <div className={`nav-sheet ${open ? "open" : ""}`}>
           {links.map((l) => (
-            <Link key={l.href} href={l.href} className={`nav-link ${isActive(l.href) ? "active" : ""}`}>
+            <Link key={l.href} href={l.href} className={`nav-link ${l.href === activeHref ? "active" : ""}`}>
               {l.label}
               {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
             </Link>
@@ -147,6 +155,7 @@ export default function Navbar() {
             )}
           </div>
         </div>
+      </div>
       </div>
     </header>
   );
