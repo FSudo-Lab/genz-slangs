@@ -26,7 +26,7 @@ function Stepper({ status }: { status: SlangStatus }) {
       <span className={`st-line ${reviewed ? "on" : ""}`} />
       <div className={`st ${status === "approved" ? "done" : status === "rejected" ? "bad" : ""}`}>
         <i>{status === "approved" ? "✓" : status === "rejected" ? "!" : ""}</i>
-        {status === "rejected" ? "Needs changes" : "Live"}
+        {status === "rejected" ? "Rejected" : "Live"}
       </div>
     </div>
   );
@@ -52,7 +52,7 @@ function Content() {
     { id: "all", label: "All", n: mySubmissions.length },
     { id: "pending", label: "In review", n: count("pending") },
     { id: "approved", label: "Approved", n: count("approved") },
-    { id: "rejected", label: "Needs changes", n: count("rejected") },
+    { id: "rejected", label: "Rejected", n: count("rejected") },
   ];
 
   return (

@@ -3,7 +3,7 @@ import type { SlangStatus } from "@/lib/types";
 const LABEL: Record<SlangStatus, string> = {
   pending: "In review",
   approved: "Approved",
-  rejected: "Needs changes",
+  rejected: "Rejected",
 };
 
 export default function StatusBadge({ status }: { status: SlangStatus }) {
