@@ -1,6 +1,7 @@
 "use client";
 
 import Logo from "@/components/Logo";
+import NotificationBell from "@/components/NotificationBell";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -28,10 +29,7 @@ export default function Navbar() {
     { href: "/archive", label: "Archive" },
     { href: "/leaderboard", label: "Top 10" },
     ...(currentUser ? [{ href: "/my-submissions", label: "My words" }] : []),
-    ...(currentUser?.role === "admin" ? [
-    { href: "/admin", label: "Review", badge: pending.length },
-    { href: "/admin/ads", label: "Ads" },
-  ] : []),
+    ...(currentUser?.role === "admin" ? [{ href: "/admin", label: "Review", badge: pending.length }] : []),
   ];
 
   const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
@@ -61,10 +59,11 @@ export default function Navbar() {
 
   return (
     <header className="nav" ref={headerRef}>
+      <div className="nav-main">
       <div className="container">
         <div className="nav-pill">
           <Link href="/" className="brand">
-            <Logo height={44} />
+            <Logo height={40} />
           </Link>
 
           <nav className="nav-links" aria-label="Main" ref={linksRef} style={{ ["--x" as string]: `${slider.x}px`, ["--w" as string]: `${slider.w}px`, ["--o" as string]: slider.o } as CSSProperties}>
@@ -80,6 +79,7 @@ export default function Navbar() {
           <div className="nav-actions">
             {currentUser ? (
               <>
+                <NotificationBell className="notif-desktop" />
                 <span className="user-chip">
                   <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
                   {currentUser.username}
@@ -102,6 +102,8 @@ export default function Navbar() {
               </>
             )}
           </div>
+
+          <NotificationBell className="notif-mobile" />
 
           <button className={`menu-toggle ${open ? "open" : ""}`} aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             <span />
@@ -147,6 +149,7 @@ export default function Navbar() {
             )}
           </div>
         </div>
+      </div>
       </div>
     </header>
   );

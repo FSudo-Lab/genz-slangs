@@ -4,22 +4,22 @@ import { daysAgoISO, slugify } from "./utils";
 /**
  * SEED DATA — MVP only, no backend yet.
  * Demo accounts (all passwords are "demo1234"):
- *   admin@genzarchives.test   → admin
- *   kyla@genzarchives.test    → user
+ *   admin@genarchives.test   → admin
+ *   kyla@genarchives.test    → user
  */
 
 export const SEED_USERS: User[] = [
-  { id: "u-admin", username: "archivist", email: "admin@genzarchives.test", password: "demo1234", role: "admin", joinedAt: daysAgoISO(120) },
-  { id: "u-kyla", username: "kyla.exe", email: "kyla@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(90) },
-  { id: "u-migs", username: "migs_codes", email: "migs@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(80) },
-  { id: "u-aly", username: "aly.vibes", email: "aly@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(60) },
-  { id: "u-jb", username: "jbthegoat", email: "jb@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(45) },
-  { id: "u-nina", username: "nina.nocap", email: "nina@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(30) },
-  { id: "u-carl", username: "carlito", email: "carl@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(21) },
-  { id: "u-bea", username: "bea_lowkey", email: "bea@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(14) },
-  { id: "u-ren", username: "ren.ph", email: "ren@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(7) },
-  { id: "u-zed", username: "zed_cooked", email: "zed@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(3) },
-  { id: "u-tin", username: "tin.dev", email: "tin@genzarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(10) },
+  { id: "u-admin", username: "archivist", email: "admin@genarchives.test", password: "demo1234", role: "admin", joinedAt: daysAgoISO(120) },
+  { id: "u-kyla", username: "kyla.exe", email: "kyla@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(90) },
+  { id: "u-migs", username: "migs_codes", email: "migs@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(80) },
+  { id: "u-aly", username: "aly.vibes", email: "aly@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(60) },
+  { id: "u-jb", username: "jbthegoat", email: "jb@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(45) },
+  { id: "u-nina", username: "nina.nocap", email: "nina@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(30) },
+  { id: "u-carl", username: "carlito", email: "carl@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(21) },
+  { id: "u-bea", username: "bea_lowkey", email: "bea@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(14) },
+  { id: "u-ren", username: "ren.ph", email: "ren@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(7) },
+  { id: "u-zed", username: "zed_cooked", email: "zed@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(3) },
+  { id: "u-tin", username: "tin.dev", email: "tin@genarchives.test", password: "demo1234", role: "user", joinedAt: daysAgoISO(10) },
 ];
 
 type Row = [
@@ -60,14 +60,14 @@ const APPROVED: Row[] = [
   ["Locked In", "Fully focused and determined on a task.", "Finals week, I'm locked in.", "Sports and gaming slang that spread widely in 2024.", "Vibes", "u-ren", 1670, 22],
   ["Chronically Online", "Someone who spends so much time on the internet that they lose touch with real life.", "Referencing a meme at the family dinner? Chronically online.", "Twitter slang.", "Internet", "u-bea", 1290, 35],
   ["Understood the Assignment", "Did exactly what was needed, and did it perfectly.", "The cake design was on theme. She understood the assignment.", "Social media praise phrase, 2020s.", "Compliments", "u-kyla", 1120, 33],
-  ["Charot", "Just kidding. A playful way to take back something you said.", "Single na ako. Charot!", "Filipino gay lingo (Swardspeak) that went mainstream.", "Pinoy", "u-ren", 2910, 62],
-  ["Lodi", "Idol, spelled backwards. Used to praise someone you admire.", "Sobrang galing mo, lodi!", "Filipino slang from reversing syllables ('idol').", "Pinoy", "u-jb", 2660, 61],
-  ["Petmalu", "Malupit (awesome or impressive), spelled in syllable-reverse.", "Petmalu ng edit mo, boss!", "Filipino syllable-reversal slang that peaked around 2016.", "Pinoy", "u-carl", 1980, 59],
-  ["Sana All", "Wishing you also had what someone else has.", "May bagong phone si bes? Sana all.", "Filipino social media phrase that went viral around 2020.", "Pinoy", "u-bea", 3480, 56],
-  ["Werpa", "Power, spelled in syllable-reverse. Used to hype someone up.", "Ang werpa mo today ah!", "Filipino syllable-reversal slang.", "Pinoy", "u-zed", 940, 12],
+  ["Charot", "Just kidding. A playful way to take back something you said.", "I'm single now. Charot!", "Filipino gay lingo (Swardspeak) that went mainstream.", "Pinoy", "u-ren", 2910, 62],
+  ["Lodi", "Idol, spelled backwards. Used to praise someone you admire.", "You're so good, lodi!", "Filipino slang from reversing syllables ('idol').", "Pinoy", "u-jb", 2660, 61],
+  ["Petmalu", "Awesome or impressive. Comes from 'malupit', spelled in syllable-reverse.", "Your edit is petmalu, boss!", "Filipino syllable-reversal slang that peaked around 2016.", "Pinoy", "u-carl", 1980, 59],
+  ["Sana All", "Wishing you also had what someone else has.", "Bes got a new phone? Sana all.", "Filipino social media phrase that went viral around 2020.", "Pinoy", "u-bea", 3480, 56],
+  ["Werpa", "Power, spelled in syllable-reverse. Used to hype someone up.", "Your werpa today is unreal!", "Filipino syllable-reversal slang.", "Pinoy", "u-zed", 940, 12],
   ["Sigma", "A self-reliant, independent person who doesn't follow the crowd.", "He studies alone and ignores the drama. Sigma behavior.", "Spun out of 'sigma male' internet memes, now mostly used ironically.", "Internet", "u-tin", 1210, 26],
   ["Yeet", "To throw something with force, or an exclamation of excitement.", "I yeeted my bag onto the couch and fell asleep.", "Started in dance and meme culture around 2014; spread widely on Vine.", "Internet", "u-tin", 1090, 24],
-  ["Hugot", "Words drawn from deep emotions, usually about love or heartbreak.", "Pang-hugot lines nanaman si ate sa caption.", "Filipino pop culture; 'hugot lines' craze after 2014.", "Pinoy", "u-nina", 1750, 54],
+  ["Hugot", "Words drawn from deep emotions, usually about love or heartbreak.", "Ate is posting hugot lines in her caption again.", "Filipino pop culture; 'hugot lines' craze after 2014.", "Pinoy", "u-nina", 1750, 54],
 ];
 
 const PENDING: Row[] = [
@@ -104,7 +104,7 @@ function toSlang(row: Row, i: number, status: Slang["status"]): Slang {
     base.reviewedAt = daysAgoISO(Math.max(ageDays - 1, 0), 15);
     base.reviewedBy = "u-admin";
     base.rejectionReason =
-      "Hindi pa ito widely used outside your friend group. Please add a source or examples from social media, then resubmit.";
+      "This isn't widely used outside your friend group yet. Please add a source or examples from social media, then resubmit.";
   }
   return base;
 }
