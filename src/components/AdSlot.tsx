@@ -101,10 +101,10 @@ export default function AdSlot({ zone }: AdSlotProps) {
       <p className="ad-slot__cta">Put Your Ad Here</p>
       {/* Inside a linked slot the email is plain text: links can't be nested. */}
       {href ? (
-        <span className="ad-slot__email">ads@genzarchives.com</span>
+        <span className="ad-slot__email">ads@genarchives.com</span>
       ) : (
-        <a href="mailto:ads@genzarchives.com" className="ad-slot__email" aria-label="Contact us about advertising">
-          ads@genzarchives.com
+        <a href="mailto:ads@genarchives.com" className="ad-slot__email" aria-label="Contact us about advertising">
+          ads@genarchives.com
         </a>
       )}
       <span className="ad-slot__size">{label}</span>

@@ -31,10 +31,10 @@ export default function HomePage() {
             <span className="kicker">Index of contemporary vernacular</span>
             <h1 className="hero-title">
               <span className="line">
-                <span>Gen Z slang,</span>
+                <span>Gen Archives,</span>
               </span>
               <span className="line">
-                <span><em>documented.</em></span>
+                <span><em>where slang lives.</em></span>
               </span>
             </h1>
             <p className="hero-sub">

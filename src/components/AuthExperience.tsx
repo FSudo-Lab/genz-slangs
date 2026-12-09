@@ -718,7 +718,7 @@ function TermsDialog({ onClose, onAgree }: { onClose: () => void; onAgree: () =>
         <div className="a-dialog-body" tabIndex={0}>
           <h3>Terms of use</h3>
           <ul>
-            <li>Gen Archives is a community dictionary of Gen Z slang. You can browse without an account.</li>
+            <li>Gen Archives is a community dictionary of modern slang. You can browse without an account.</li>
             <li>Words you submit are reviewed by an admin before they are published. We may edit, reject, or remove any entry.</li>
             <li>Submit only your own definitions and examples. Do not post hateful, harassing, or unlawful content.</li>
             <li>You are responsible for your account and for keeping your password private.</li>
