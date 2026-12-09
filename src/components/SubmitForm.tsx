@@ -3,10 +3,10 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
-import { CATEGORIES, type Result, type Slang, type SubmitInput } from "@/lib/types";
+import type { Result, Slang, SubmitInput } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 
-const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "Vibes", relatedIds: [] };
+const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "", relatedIds: [] };
 const MAX_RELATED = 5;
 
 /** Submission form with live duplicate check, related-word links, and counters. Reports every change via onChange (for the live preview). */
@@ -15,6 +15,9 @@ export default function SubmitForm({
   ignoreId,
   submitLabel,
   directPublish = false,
+  confirmTitle,
+  confirmText,
+  confirmLabel,
   onSubmit,
   onCancel,
   onChange,
@@ -23,16 +26,32 @@ export default function SubmitForm({
   ignoreId?: string;
   submitLabel?: string;
   directPublish?: boolean;
+  confirmTitle?: string;
+  confirmText?: string;
+  confirmLabel?: string;
   onSubmit: (input: SubmitInput) => Result;
   onCancel?: () => void;
   onChange?: (v: SubmitInput) => void;
 }) {
   const buttonLabel = submitLabel ?? (directPublish ? "Submit" : "Submit for review");
-  const { slangs, approved } = useStore();
+  const modalTitle = confirmTitle ?? (directPublish ? "Submit and publish?" : "Submit for review?");
+  const modalText =
+    confirmText ??
+    (directPublish
+      ? "Your word will go live in the archive right away. Make sure everything looks good."
+      : "Your word will be checked by an admin before it goes live. Make sure everything looks good.");
+  const modalLabel = confirmLabel ?? (directPublish ? "Yes, publish" : "Yes, submit");
+  const { slangs, approved, categories } = useStore();
+  const blank = (): SubmitInput => ({ ...EMPTY, category: categories[0] ?? "" });
   const [values, setValues] = useState<SubmitInput>(() => ({
-    ...(initial ?? EMPTY),
+    ...(initial ?? blank()),
     relatedIds: initial?.relatedIds ?? [],
   }));
+
+  // If the chosen category was renamed or removed by an admin, fall back to the first one.
+  useEffect(() => {
+    if (categories.length && !categories.includes(values.category)) setValues((p) => ({ ...p, category: categories[0] }));
+  }, [categories, values.category]);
   const [relQuery, setRelQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
@@ -114,7 +133,7 @@ export default function SubmitForm({
     } else {
       setError(null);
       if (!initial) {
-        setValues(EMPTY);
+        setValues(blank());
         setRelQuery("");
       }
     }
@@ -124,16 +143,10 @@ export default function SubmitForm({
     ? createPortal(
         <div className="modal-overlay" onClick={() => setConfirming(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <h3>{directPublish ? "Submit and publish?" : "Submit for review?"}</h3>
-            <p>
-              {directPublish
-                ? "Your word will go live in the archive right away. Make sure everything looks good."
-                : "Your word will be checked by an admin before it goes live. Make sure everything looks good."}
-            </p>
+            <h3>{modalTitle}</h3>
+            <p>{modalText}</p>
             <div className="modal-actions">
-              <button className="btn btn-ink" onClick={handleConfirm}>
-                {directPublish ? "Yes, publish" : "Yes, submit"}
-              </button>
+              <button className="btn btn-ink" onClick={handleConfirm}>{modalLabel}</button>
               <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
             </div>
           </div>
@@ -187,7 +200,7 @@ export default function SubmitForm({
           Category
         </span>
         <div className="cats" role="radiogroup" aria-labelledby="cat-lbl">
-          {CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <label key={c} className="cat">
               <input type="radio" name="category" value={c} checked={values.category === c} onChange={() => set("category", c)} />
               <span>{c}</span>
