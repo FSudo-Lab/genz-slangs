@@ -1,0 +1,193 @@
+"""Thread-safe local in-memory repository with optional JSON file persistence."""
+
+import json
+from pathlib import Path
+from threading import RLock
+from app.schemas import Ad, AdsStateResponse, AppNotification, Slang, UserInDB
+from app.seed import build_seed_slangs, build_seed_users
+
+
+class LocalJsonRepository:
+    """Local store seeded from app.seed and persisted to a JSON file if configured."""
+
+    def __init__(self, db_path: Path | None = None) -> None:
+        self._db_path = db_path
+        self._lock = RLock()
+        self._users: list[UserInDB] = []
+        self._slangs: list[Slang] = []
+        self._notifications: list[AppNotification] = []
+        self._ads: list[Ad] = []
+        self._published_ads: list[Ad] = []
+        self._ad_placements: dict[str, list[str]] = {}
+        self._published_placements: dict[str, list[str]] = {}
+        self._load_or_seed()
+
+    def _load_or_seed(self) -> None:
+        with self._lock:
+            if self._db_path and self._db_path.exists():
+                try:
+                    raw = json.loads(self._db_path.read_text(encoding="utf-8"))
+                    self._users = [UserInDB.model_validate(u) for u in raw.get("users", [])]
+                    self._slangs = [Slang.model_validate(s) for s in raw.get("slangs", [])]
+                    self._notifications = [AppNotification.model_validate(n) for n in raw.get("notifications", [])]
+                    self._ads = [Ad.model_validate(a) for a in raw.get("ads", [])]
+                    self._published_ads = [Ad.model_validate(a) for a in raw.get("publishedAds", [])]
+                    self._ad_placements = {k: list(v) for k, v in raw.get("adPlacements", {}).items()}
+                    self._published_placements = {k: list(v) for k, v in raw.get("publishedPlacements", {}).items()}
+                    return
+                except Exception:
+                    pass
+            self.reset_demo()
+
+    def _persist(self) -> None:
+        if not self._db_path:
+            return
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "users": [u.model_dump(by_alias=True) for u in self._users],
+            "slangs": [s.model_dump(by_alias=True) for s in self._slangs],
+            "notifications": [n.model_dump(by_alias=True) for n in self._notifications],
+            "ads": [a.model_dump(by_alias=True) for a in self._ads],
+            "publishedAds": [a.model_dump(by_alias=True) for a in self._published_ads],
+            "adPlacements": self._ad_placements,
+            "publishedPlacements": self._published_placements,
+        }
+        tmp_path = self._db_path.with_suffix(".tmp")
+        tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        tmp_path.replace(self._db_path)
+
+    def reset_demo(self) -> None:
+        """Reset all collections back to initial seed state."""
+        with self._lock:
+            self._users = build_seed_users()
+            self._slangs = build_seed_slangs()
+            self._notifications = []
+            self._ads = []
+            self._published_ads = []
+            self._ad_placements = {}
+            self._published_placements = {}
+            self._persist()
+
+    # Users
+    def list_users(self) -> list[UserInDB]:
+        with self._lock:
+            return [u.model_copy(deep=True) for u in self._users]
+
+    def get_user_by_id(self, user_id: str) -> UserInDB | None:
+        with self._lock:
+            found = next((u for u in self._users if u.id == user_id), None)
+            return found.model_copy(deep=True) if found else None
+
+    def get_user_by_email(self, email: str) -> UserInDB | None:
+        needle = email.strip().lower()
+        with self._lock:
+            found = next((u for u in self._users if u.email.lower() == needle), None)
+            return found.model_copy(deep=True) if found else None
+
+    def get_user_by_username(self, username: str) -> UserInDB | None:
+        needle = username.strip().lower()
+        with self._lock:
+            found = next((u for u in self._users if u.username.lower() == needle), None)
+            return found.model_copy(deep=True) if found else None
+
+    def add_user(self, user: UserInDB) -> UserInDB:
+        with self._lock:
+            saved = user.model_copy(deep=True)
+            self._users.append(saved)
+            self._persist()
+            return saved.model_copy(deep=True)
+
+    # Slangs
+    def list_slangs(self) -> list[Slang]:
+        with self._lock:
+            return [s.model_copy(deep=True) for s in self._slangs]
+
+    def get_slang_by_id(self, slang_id: str) -> Slang | None:
+        with self._lock:
+            found = next((s for s in self._slangs if s.id == slang_id), None)
+            return found.model_copy(deep=True) if found else None
+
+    def get_approved_slang_by_slug(self, slug: str) -> Slang | None:
+        with self._lock:
+            found = next((s for s in self._slangs if s.slug == slug and s.status == "approved"), None)
+            return found.model_copy(deep=True) if found else None
+
+    def add_slang(self, slang: Slang) -> Slang:
+        with self._lock:
+            saved = slang.model_copy(deep=True)
+            self._slangs.insert(0, saved)
+            self._persist()
+            return saved.model_copy(deep=True)
+
+    def update_slang(self, slang: Slang) -> Slang:
+        with self._lock:
+            saved = slang.model_copy(deep=True)
+            self._slangs = [saved if item.id == slang.id else item for item in self._slangs]
+            self._persist()
+            return saved.model_copy(deep=True)
+
+    # Notifications
+    def list_notifications_for_user(self, user_id: str) -> list[AppNotification]:
+        with self._lock:
+            items = [n.model_copy(deep=True) for n in self._notifications if n.user_id == user_id]
+            return sorted(items, key=lambda n: n.created_at, reverse=True)
+
+    def add_notification(self, notification: AppNotification) -> AppNotification:
+        with self._lock:
+            saved = notification.model_copy(deep=True)
+            self._notifications.insert(0, saved)
+            self._persist()
+            return saved.model_copy(deep=True)
+
+    def mark_notification_read(self, user_id: str, notification_id: str) -> bool:
+        with self._lock:
+            changed = False
+            for idx, item in enumerate(self._notifications):
+                if item.id == notification_id and item.user_id == user_id:
+                    if not item.read:
+                        self._notifications[idx] = item.model_copy(update={"read": True})
+                        self._persist()
+                    changed = True
+                    break
+            return changed
+
+    def mark_all_notifications_read(self, user_id: str) -> int:
+        with self._lock:
+            updated = 0
+            for idx, item in enumerate(self._notifications):
+                if item.user_id == user_id and not item.read:
+                    self._notifications[idx] = item.model_copy(update={"read": True})
+                    updated += 1
+            if updated:
+                self._persist()
+            return updated
+
+    # Ads
+    def get_ads_state(self) -> AdsStateResponse:
+        with self._lock:
+            return AdsStateResponse(
+                ads=[a.model_copy(deep=True) for a in self._ads],
+                published_ads=[a.model_copy(deep=True) for a in self._published_ads],
+                ad_placements={k: list(v) for k, v in self._ad_placements.items()},
+                published_placements={k: list(v) for k, v in self._published_placements.items()},
+            )
+
+    def save_ads_state(
+        self,
+        *,
+        ads: list[Ad] | None = None,
+        published_ads: list[Ad] | None = None,
+        ad_placements: dict[str, list[str]] | None = None,
+        published_placements: dict[str, list[str]] | None = None,
+    ) -> AdsStateResponse:
+        with self._lock:
+            if ads is not None:
+                self._ads = [a.model_copy(deep=True) for a in ads]
+            if published_ads is not None:
+                self._published_ads = [a.model_copy(deep=True) for a in published_ads]
+            if ad_placements is not None:
+                self._ad_placements = {k: list(v) for k, v in ad_placements.items()}
+            if published_placements is not None:
+                self._published_placements = {k: list(v) for k, v in published_placements.items()}
+            self._persist()
+            return self.get_ads_state()

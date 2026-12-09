@@ -4,11 +4,24 @@ Gen Z slang dictionary. MVP frontend with seed data (no backend yet).
 
 ## Run
 
+### Frontend (`frontend/`)
+
 ```bash
+cd frontend
 npm install
 npm run dev      # http://localhost:3000
 npm run build    # production build
 npm run typecheck
+```
+
+### Backend (`backend/`, optional local FastAPI scaffold)
+
+```bash
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000   # http://localhost:8000/docs
 ```
 
 ## Demo accounts (password: `demo1234`)
@@ -33,13 +46,17 @@ Or sign up a new account (stored in localStorage). Footer has **Reset demo data*
 ## Structure
 
 ```
-src/
-  app/            routes (home, archive, word/[slug], leaderboard, login, signup, submit, my-submissions, admin)
-  components/     Navbar, NotificationBell, SlangCard, Logo, WordField, SearchBox, CountUp, SubmitForm, AuthExperience, Guard, ...
-  lib/
-    types.ts      shared types
-    seed.ts       seed users and slang
-    store.tsx     mock backend (swap with FastAPI + Supabase later)
+frontend/
+  src/
+    app/            routes (home, archive, word/[slug], leaderboard, login, signup, submit, my-submissions, admin)
+    components/     Navbar, NotificationBell, SlangCard, Logo, WordField, SearchBox, CountUp, SubmitForm, AuthExperience, Guard, ...
+    lib/
+      types.ts      shared types
+      seed.ts       seed users and slang
+      store.tsx     mock backend (swap with FastAPI + Supabase later)
+backend/
+  app/              FastAPI app (routers, schemas, services, local repository + seed)
+  tests/            pytest test suite
 ```
 
 See `AGENTS.md` for the product rules and UI conventions.
