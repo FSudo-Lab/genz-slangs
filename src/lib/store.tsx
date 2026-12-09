@@ -397,6 +397,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!currentUser) return { ok: false, error: "Log in to submit a slang." };
       const check = validate(input);
       if (!check.ok) return check;
+      const isAdmin = currentUser.role === "admin";
       const slang: Slang = {
         id: `s-${Date.now().toString(36)}`,
         slug: slugify(input.word),
@@ -407,16 +408,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         category: input.category,
         relatedIds: cleanRelatedIds(input.relatedIds),
         authorId: currentUser.id,
-        status: "pending",
+        status: isAdmin ? "approved" : "pending",
         views: 0,
         createdAt: new Date().toISOString(),
       };
       setState((s) => ({
         ...s,
         slangs: [slang, ...s.slangs],
-        notifications: [makeNotification(slang, "submitted"), ...s.notifications],
+        notifications: isAdmin ? s.notifications : [makeNotification(slang, "submitted"), ...s.notifications],
       }));
-      pushToast("Submitted! Waiting for admin review.");
+      pushToast(isAdmin ? "Published! It's now live in the archive." : "Submitted! Waiting for admin review.");
       return { ok: true };
     },
     [currentUser, validate, cleanRelatedIds, pushToast],
