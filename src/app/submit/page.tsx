@@ -11,6 +11,7 @@ export default function SubmitPage() {
   const { submit, currentUser, approved } = useStore();
   const router = useRouter();
   const [draft, setDraft] = useState<SubmitInput>({ word: "", meaning: "", example: "", origin: "", category: "Vibes", relatedIds: [] });
+  const isAdmin = currentUser?.role === "admin";
   const connected = (draft.relatedIds ?? [])
     .map((id) => approved.find((s) => s.id === id))
     .filter((s): s is Slang => Boolean(s));
@@ -20,12 +21,15 @@ export default function SubmitPage() {
       <div className="container section" style={{ paddingTop: 20 }}>
         <h1 className="page-title">Submit a word</h1>
         <p className="lead" style={{ marginBottom: 32 }}>
-          Your word won&apos;t appear right away. An admin checks it first, and you can follow its status in My words.
+          {isAdmin
+            ? "Publish a word directly to the archive. No admin review needed."
+            : "Your word won't appear right away. An admin checks it first, and you can follow its status in My words."}
         </p>
 
         <div className="submit-grid">
           <div className="form-card">
             <SubmitForm
+              directPublish={isAdmin}
               onChange={setDraft}
               onSubmit={(input) => {
                 const res = submit(input);
@@ -59,13 +63,15 @@ export default function SubmitPage() {
                 )}
                 <div className="card-foot">
                   <span>by {currentUser?.username}</span>
-                  <span className="badge badge-pending">In review</span>
+                  <span className={`badge ${isAdmin ? "badge-approved" : "badge-pending"}`}>
+                    {isAdmin ? "Published" : "In review"}
+                  </span>
                 </div>
               </div>
             </div>
 
             <div className="panel">
-              <h4>What gets approved fast</h4>
+              <h4>{isAdmin ? "Before you publish" : "What gets approved fast"}</h4>
               <ul className="checks">
                 <li>People really use it, online or in real life</li>
                 <li>The meaning is clear without extra context</li>

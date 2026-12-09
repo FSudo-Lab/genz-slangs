@@ -41,7 +41,11 @@ function Content() {
     [slangs],
   );
   const reviewed = useMemo(
-    () => slangs.filter((s) => s.status !== "pending").sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? "")).slice(0, 20),
+    () =>
+      slangs
+        .filter((s) => s.status !== "pending" && Boolean(s.reviewedAt))
+        .sort((a, b) => (b.reviewedAt ?? "").localeCompare(a.reviewedAt ?? ""))
+        .slice(0, 20),
     [slangs],
   );
   const term = q.trim().toLowerCase();

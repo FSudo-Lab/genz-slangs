@@ -13,10 +13,11 @@ const MAX_RELATED = 5;
 export default function SubmitForm({
   initial,
   ignoreId,
-  submitLabel = "Submit for review",
-  confirmTitle = "Submit for review?",
-  confirmText = "Your word will be checked by an admin before it goes live. Make sure everything looks good.",
-  confirmLabel = "Yes, submit",
+  submitLabel,
+  directPublish = false,
+  confirmTitle,
+  confirmText,
+  confirmLabel,
   onSubmit,
   onCancel,
   onChange,
@@ -24,6 +25,7 @@ export default function SubmitForm({
   initial?: SubmitInput;
   ignoreId?: string;
   submitLabel?: string;
+  directPublish?: boolean;
   confirmTitle?: string;
   confirmText?: string;
   confirmLabel?: string;
@@ -31,6 +33,14 @@ export default function SubmitForm({
   onCancel?: () => void;
   onChange?: (v: SubmitInput) => void;
 }) {
+  const buttonLabel = submitLabel ?? (directPublish ? "Submit" : "Submit for review");
+  const modalTitle = confirmTitle ?? (directPublish ? "Submit and publish?" : "Submit for review?");
+  const modalText =
+    confirmText ??
+    (directPublish
+      ? "Your word will go live in the archive right away. Make sure everything looks good."
+      : "Your word will be checked by an admin before it goes live. Make sure everything looks good.");
+  const modalLabel = confirmLabel ?? (directPublish ? "Yes, publish" : "Yes, submit");
   const { slangs, approved, categories } = useStore();
   const blank = (): SubmitInput => ({ ...EMPTY, category: categories[0] ?? "" });
   const [values, setValues] = useState<SubmitInput>(() => ({
@@ -133,10 +143,10 @@ export default function SubmitForm({
     ? createPortal(
         <div className="modal-overlay" onClick={() => setConfirming(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <h3>{confirmTitle}</h3>
-            <p>{confirmText}</p>
+            <h3>{modalTitle}</h3>
+            <p>{modalText}</p>
             <div className="modal-actions">
-              <button className="btn btn-ink" onClick={handleConfirm}>{confirmLabel}</button>
+              <button className="btn btn-ink" onClick={handleConfirm}>{modalLabel}</button>
               <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
             </div>
           </div>
@@ -179,7 +189,9 @@ export default function SubmitForm({
       </div>
 
       <div className="field">
-        <label htmlFor="origin">Where is it from? (optional, helps approval)</label>
+        <label htmlFor="origin">
+          {directPublish ? "Where is it from? (optional)" : "Where is it from? (optional, helps approval)"}
+        </label>
         <input id="origin" value={values.origin} maxLength={160} placeholder="TikTok, gaming, Pinoy Twitter, a song…" onChange={(e) => set("origin", e.target.value)} />
       </div>
 
@@ -215,6 +227,7 @@ export default function SubmitForm({
         )}
         <input
           id="related-search"
+          className="rel-search"
           value={relQuery}
           disabled={chosenIds.length >= MAX_RELATED}
           placeholder={chosenIds.length >= MAX_RELATED ? "Up to 5 connected words reached" : "Search approved words to connect, e.g. rizz, aura…"}
@@ -246,7 +259,7 @@ export default function SubmitForm({
 
       <div className="form-actions">
         <button className="btn btn-ink" type="submit" disabled={!!dup}>
-          {submitLabel}
+          {buttonLabel}
         </button>
         {onCancel && (
           <button className="btn btn-ghost" type="button" onClick={onCancel}>
