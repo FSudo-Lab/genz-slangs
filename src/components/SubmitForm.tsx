@@ -3,10 +3,10 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
-import { CATEGORIES, type Category, type Result, type Slang, type SubmitInput } from "@/lib/types";
+import type { Category, Result, Slang, SubmitInput } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 
-const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "Vibes", relatedIds: [] };
+const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "", relatedIds: [] };
 const MAX_RELATED = 5;
 const DEFAULT_VISIBLE_CATS = 5;
 
@@ -16,6 +16,9 @@ export default function SubmitForm({
   ignoreId,
   submitLabel,
   directPublish = false,
+  confirmTitle,
+  confirmText,
+  confirmLabel,
   onSubmit,
   onCancel,
   onChange,
@@ -24,17 +27,32 @@ export default function SubmitForm({
   ignoreId?: string;
   submitLabel?: string;
   directPublish?: boolean;
+  confirmTitle?: string;
+  confirmText?: string;
+  confirmLabel?: string;
   onSubmit: (input: SubmitInput) => Result;
   onCancel?: () => void;
   onChange?: (v: SubmitInput) => void;
 }) {
   const buttonLabel = submitLabel ?? (directPublish ? "Submit" : "Submit for review");
-  const store = useStore();
-  const { slangs, approved } = store;
+  const modalTitle = confirmTitle ?? (directPublish ? "Submit and publish?" : "Submit for review?");
+  const modalText =
+    confirmText ??
+    (directPublish
+      ? "Your word will go live in the archive right away. Make sure everything looks good."
+      : "Your word will be checked by an admin before it goes live. Make sure everything looks good.");
+  const modalLabel = confirmLabel ?? (directPublish ? "Yes, publish" : "Yes, submit");
+  const { slangs, approved, categories } = useStore();
+  const blank = (): SubmitInput => ({ ...EMPTY, category: categories[0] ?? "" });
   const [values, setValues] = useState<SubmitInput>(() => ({
-    ...(initial ?? EMPTY),
+    ...(initial ?? blank()),
     relatedIds: initial?.relatedIds ?? [],
   }));
+
+  // If the chosen category was renamed or removed by an admin, fall back to the first one.
+  useEffect(() => {
+    if (categories.length && !categories.includes(values.category)) setValues((p) => ({ ...p, category: categories[0] }));
+  }, [categories, values.category]);
   const [relQuery, setRelQuery] = useState("");
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [catQuery, setCatQuery] = useState("");
@@ -59,20 +77,17 @@ export default function SubmitForm({
     return () => window.removeEventListener("keydown", onKey);
   }, [catModalOpen]);
 
-  // Combine static CATEGORIES, any dynamic store categories (future GA-16), and any categories in slangs — sorted A–Z.
-  const allCategories = useMemo(() => {
-    const dynamicCats = Array.isArray((store as { categories?: unknown }).categories)
-      ? ((store as { categories?: unknown[] }).categories ?? []).filter((c): c is Category => typeof c === "string" && c.trim().length > 0)
-      : [];
-    const seen = new Set<Category>([...CATEGORIES, ...dynamicCats, ...slangs.map((s) => s.category)]);
-    return Array.from(seen).sort((a, b) => a.localeCompare(b));
-  }, [store, slangs]);
+  // Dynamic categories from the store (GA-16), arranged alphabetically (A–Z).
+  const allCategories = useMemo(
+    () => Array.from(new Set(categories)).sort((a, b) => a.localeCompare(b)),
+    [categories],
+  );
 
   // Show a limited A–Z slice by default, always keeping the active selected category visible on the form.
   const visibleCategories = useMemo(() => {
     if (allCategories.length <= DEFAULT_VISIBLE_CATS) return allCategories;
     const base = allCategories.slice(0, DEFAULT_VISIBLE_CATS);
-    if (base.includes(values.category)) return base;
+    if (!values.category || base.includes(values.category)) return base;
     return [...allCategories.slice(0, DEFAULT_VISIBLE_CATS - 1), values.category].sort((a, b) => a.localeCompare(b));
   }, [allCategories, values.category]);
 
@@ -167,7 +182,7 @@ export default function SubmitForm({
     } else {
       setError(null);
       if (!initial) {
-        setValues(EMPTY);
+        setValues(blank());
         setRelQuery("");
       }
     }
@@ -177,16 +192,10 @@ export default function SubmitForm({
     ? createPortal(
         <div className="modal-overlay" onClick={() => setConfirming(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <h3>{directPublish ? "Submit and publish?" : "Submit for review?"}</h3>
-            <p>
-              {directPublish
-                ? "Your word will go live in the archive right away. Make sure everything looks good."
-                : "Your word will be checked by an admin before it goes live. Make sure everything looks good."}
-            </p>
+            <h3>{modalTitle}</h3>
+            <p>{modalText}</p>
             <div className="modal-actions">
-              <button className="btn btn-ink" onClick={handleConfirm}>
-                {directPublish ? "Yes, publish" : "Yes, submit"}
-              </button>
+              <button className="btn btn-ink" onClick={handleConfirm}>{modalLabel}</button>
               <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
             </div>
           </div>
