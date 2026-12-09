@@ -315,6 +315,7 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 .back { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; min-height: 36px; border: 1px solid var(--line-strong); background: var(--paper); font-family: var(--mono); font-weight: 500; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 24px; transition: background 0.15s, color 0.15s; }
 .back:hover { background: var(--ink); color: var(--paper); }
 .word-hero { padding: 4px 0 30px; border-bottom: 1px solid var(--line-strong); margin-bottom: 26px; }
+.word-hero .tag { font-size: clamp(0.88rem, 1.4vw, 1rem); font-weight: 600; letter-spacing: 0.12em; }
 .word-big { font-size: clamp(3.2rem, 11vw, 7.2rem); line-height: 0.94; letter-spacing: -0.045em; margin: 14px 0 18px; word-break: break-word; }
 .meaning { font-size: clamp(1.1rem, 2.1vw, 1.4rem); max-width: 44ch; line-height: 1.45; color: var(--ink); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
@@ -532,18 +533,21 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 .form-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; }
 .form-actions .btn { min-height: 44px; }
 .rel-chosen { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; }
-.rel-chosen li { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 0.86rem; }
+.rel-chosen li { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; border: 1px solid var(--good); background: var(--good-soft); color: var(--good); font-weight: 600; font-size: 0.86rem; }
 .rel-chosen button { width: 28px; height: 28px; font-size: 0.75rem; display: grid; place-items: center; }
-.rel-chosen button:hover { background: var(--accent); color: var(--paper); }
+.rel-chosen button:hover { background: var(--good); color: var(--paper); }
+.form input.rel-search:focus { border-color: var(--good); }
 .rel-options { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--line-strong); background: var(--paper); display: grid; }
 .rel-options li + li { border-top: 1px solid var(--line); }
 .rel-options button { width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; text-align: left; }
-.rel-options button:hover, .rel-options button:focus-visible { background: var(--accent-soft); }
+.rel-options button:hover, .rel-options button:focus-visible { background: var(--good-soft); }
 .rel-options button span { font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
 /* ---------- modals ---------- */
-.modal-overlay, .modal-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: rgba(20, 20, 19, 0.55); animation: fade 0.2s both; overflow-y: auto; }
-.modal { width: min(560px, 100%); background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); padding: 28px; animation: popm 0.25s var(--out) both; }
+.modal-overlay, .modal-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: rgba(20, 20, 19, 0.55); animation: fade 0.2s both; overflow: hidden; overscroll-behavior: none; }
+html:has(.modal-overlay, .modal-backdrop, .am-modal-bg),
+html:has(.modal-overlay, .modal-backdrop, .am-modal-bg) body { overflow: hidden; }
+.modal { width: min(560px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); padding: 28px; animation: popm 0.25s var(--out) both; }
 .modal-overlay .modal { max-width: 420px; text-align: left; }
 .modal h3 { font-size: 1.6rem; margin-bottom: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line-strong); }
 .modal p { color: var(--muted); margin-bottom: 22px; }
@@ -871,7 +875,7 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .am-tip-title { margin-bottom: 4px; font-family: var(--mono); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 
 /* ---------- modals + toast ---------- */
-.am-modal-bg { position: fixed; inset: 0; z-index: 999; display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; background: rgba(20, 20, 19, 0.5); animation: fade 0.2s var(--out) both; }
+.am-modal-bg { position: fixed; inset: 0; z-index: 999; display: flex; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; overscroll-behavior: none; background: rgba(20, 20, 19, 0.5); animation: fade 0.2s var(--out) both; }
 .am-modal { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto; flex-shrink: 0; padding: 26px 28px; border: 1px solid var(--line-strong); border-top: 3px solid var(--accent); background: var(--paper); color: var(--ink); animation: pop 0.2s var(--out) both; }
 .am-modal h2 { font-size: 1.35rem; }
 .am-modal p { font-size: 0.92rem; color: var(--muted); line-height: 1.5; }

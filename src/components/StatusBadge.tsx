@@ -6,6 +6,6 @@ const LABEL: Record<SlangStatus, string> = {
   rejected: "Rejected",
 };
 
-export default function StatusBadge({ status }: { status: SlangStatus }) {
-  return <span className={`badge badge-${status}`}>{LABEL[status]}</span>;
+export default function StatusBadge({ status, label }: { status: SlangStatus; label?: string }) {
+  return <span className={`badge badge-${status}`}>{label ?? LABEL[status]}</span>;
 }
