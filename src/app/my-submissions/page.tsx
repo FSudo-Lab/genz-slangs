@@ -12,7 +12,20 @@ import { formatNumber, timeAgo } from "@/lib/utils";
 
 type Filter = "all" | SlangStatus;
 
-function Stepper({ status }: { status: SlangStatus }) {
+function Stepper({ status, direct = false }: { status: SlangStatus; direct?: boolean }) {
+  if (direct && status === "approved") {
+    return (
+      <div className="stepper" aria-label="Status: published">
+        <div className="st done">
+          <i>✓</i>Submitted
+        </div>
+        <span className="st-line on" />
+        <div className="st done">
+          <i>✓</i>Live
+        </div>
+      </div>
+    );
+  }
   const reviewed = status !== "pending";
   return (
     <div className="stepper" aria-label={`Status: ${status}`}>
@@ -99,18 +112,20 @@ function Content() {
         </div>
       ) : (
         <div className="sub-list">
-          {list.map((s, i) => (
-            <div key={s.id} className="sub-item" data-s={s.status} style={{ animationDelay: `${i * 50}ms` }}>
-              <div className="sub-top">
-                <h3>{s.word}</h3>
-                <StatusBadge status={s.status} />
-              </div>
-              <p>{s.meaning}</p>
-              <Stepper status={s.status} />
-              <p className="sub-meta">
-                {s.category}, submitted {timeAgo(s.createdAt)}
-                {s.status === "approved" && <>, {formatNumber(s.views)} views</>}
-              </p>
+          {list.map((s, i) => {
+            const isDirect = s.status === "approved" && !s.reviewedAt;
+            return (
+              <div key={s.id} className="sub-item" data-s={s.status} style={{ animationDelay: `${i * 50}ms` }}>
+                <div className="sub-top">
+                  <h3>{s.word}</h3>
+                  <StatusBadge status={s.status} label={isDirect ? "Published" : undefined} />
+                </div>
+                <p>{s.meaning}</p>
+                <Stepper status={s.status} direct={isDirect} />
+                <p className="sub-meta">
+                  {s.category}, {isDirect ? "published" : "submitted"} {timeAgo(s.createdAt)}
+                  {s.status === "approved" && <>, {formatNumber(s.views)} views</>}
+                </p>
 
               {s.status === "rejected" && s.rejectionReason && (
                 <div className="reason">
@@ -131,8 +146,9 @@ function Content() {
                   </button>
                 )}
               </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
 
