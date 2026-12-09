@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
 import StatusBadge from "@/components/StatusBadge";
@@ -183,7 +184,7 @@ function Content() {
         </div>
       )}
 
-      {approveTarget && (
+      {approveTarget && typeof document !== "undefined" && createPortal(
         <div className="modal-backdrop" onClick={() => setApprovingId(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Approve submission">
             <h3>Approve “{approveTarget.word}”?</h3>
@@ -203,10 +204,11 @@ function Content() {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {target && (
+      {target && typeof document !== "undefined" && createPortal(
         <div className="modal-backdrop" onClick={close}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Reject submission">
             <h3>Reject “{target.word}”?</h3>
@@ -232,7 +234,8 @@ function Content() {
               <button className="btn btn-danger btn-sm" onClick={confirmReject}>Reject with this reason</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
