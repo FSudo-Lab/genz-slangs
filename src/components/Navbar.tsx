@@ -28,7 +28,9 @@ export default function Navbar() {
     { href: "/", label: "Home" },
     { href: "/archive", label: "Archive" },
     { href: "/leaderboard", label: "Top 10" },
-    ...(currentUser ? [{ href: "/my-submissions", label: "My words" }] : []),
+    ...(currentUser
+      ? [currentUser.role === "admin" ? { href: "/admin/library", label: "Word Library" } : { href: "/my-submissions", label: "My words" }]
+      : []),
     ...(currentUser?.role === "admin"
       ? [
           { href: "/admin", label: "Review", badge: pending.length },
@@ -39,7 +41,7 @@ export default function Navbar() {
 
   const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  // Most specific match wins, so /admin/ads highlights "Ads" rather than "Review".
+  // Most specific match wins, so /admin/ads highlights "Ads" and /admin/library "Word Library" rather than "Review".
   const activeHref = links.filter((l) => isActive(l.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   // Slide the highlighter under the active link (measured once per change, no per-frame work).

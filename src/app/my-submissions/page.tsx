@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
@@ -34,10 +35,17 @@ function Stepper({ status }: { status: SlangStatus }) {
 }
 
 function Content() {
-  const { mySubmissions, resubmit } = useStore();
+  const { mySubmissions, resubmit, currentUser } = useStore();
+  const router = useRouter();
+  // For admins this page is replaced by the Word Library.
+  useEffect(() => {
+    if (currentUser?.role === "admin") router.replace("/admin/library");
+  }, [currentUser, router]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
+
+  if (currentUser?.role === "admin") return null; // redirecting to the Word Library
 
   const count = (s: SlangStatus) => mySubmissions.filter((x) => x.status === s).length;
   const term = q.trim().toLowerCase();

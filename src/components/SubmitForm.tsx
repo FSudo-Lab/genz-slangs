@@ -3,10 +3,10 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
-import { CATEGORIES, type Result, type Slang, type SubmitInput } from "@/lib/types";
+import type { Result, Slang, SubmitInput } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 
-const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "Vibes", relatedIds: [] };
+const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "", relatedIds: [] };
 const MAX_RELATED = 5;
 
 /** Submission form with live duplicate check, related-word links, and counters. Reports every change via onChange (for the live preview). */
@@ -14,6 +14,9 @@ export default function SubmitForm({
   initial,
   ignoreId,
   submitLabel = "Submit for review",
+  confirmTitle = "Submit for review?",
+  confirmText = "Your word will be checked by an admin before it goes live. Make sure everything looks good.",
+  confirmLabel = "Yes, submit",
   onSubmit,
   onCancel,
   onChange,
@@ -21,15 +24,24 @@ export default function SubmitForm({
   initial?: SubmitInput;
   ignoreId?: string;
   submitLabel?: string;
+  confirmTitle?: string;
+  confirmText?: string;
+  confirmLabel?: string;
   onSubmit: (input: SubmitInput) => Result;
   onCancel?: () => void;
   onChange?: (v: SubmitInput) => void;
 }) {
-  const { slangs, approved } = useStore();
+  const { slangs, approved, categories } = useStore();
+  const blank = (): SubmitInput => ({ ...EMPTY, category: categories[0] ?? "" });
   const [values, setValues] = useState<SubmitInput>(() => ({
-    ...(initial ?? EMPTY),
+    ...(initial ?? blank()),
     relatedIds: initial?.relatedIds ?? [],
   }));
+
+  // If the chosen category was renamed or removed by an admin, fall back to the first one.
+  useEffect(() => {
+    if (categories.length && !categories.includes(values.category)) setValues((p) => ({ ...p, category: categories[0] }));
+  }, [categories, values.category]);
   const [relQuery, setRelQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
@@ -111,7 +123,7 @@ export default function SubmitForm({
     } else {
       setError(null);
       if (!initial) {
-        setValues(EMPTY);
+        setValues(blank());
         setRelQuery("");
       }
     }
@@ -121,10 +133,10 @@ export default function SubmitForm({
     ? createPortal(
         <div className="modal-overlay" onClick={() => setConfirming(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <h3>Submit for review?</h3>
-            <p>Your word will be checked by an admin before it goes live. Make sure everything looks good.</p>
+            <h3>{confirmTitle}</h3>
+            <p>{confirmText}</p>
             <div className="modal-actions">
-              <button className="btn btn-ink" onClick={handleConfirm}>Yes, submit</button>
+              <button className="btn btn-ink" onClick={handleConfirm}>{confirmLabel}</button>
               <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
             </div>
           </div>
@@ -176,7 +188,7 @@ export default function SubmitForm({
           Category
         </span>
         <div className="cats" role="radiogroup" aria-labelledby="cat-lbl">
-          {CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <label key={c} className="cat">
               <input type="radio" name="category" value={c} checked={values.category === c} onChange={() => set("category", c)} />
               <span>{c}</span>

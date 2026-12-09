@@ -2,16 +2,11 @@ export type Role = "user" | "admin";
 
 export type SlangStatus = "pending" | "approved" | "rejected";
 
-export type Category =
-  | "Vibes"
-  | "Internet"
-  | "Relationships"
-  | "Compliments"
-  | "Pinoy"
-  | "Gaming"
-  | "Other";
+/** Category names are managed by admins in the Word Library, so any name is allowed. */
+export type Category = string;
 
-export const CATEGORIES: Category[] = [
+/** Starting categories. The live list lives in the store (`useStore().categories`). */
+export const DEFAULT_CATEGORIES: Category[] = [
   "Vibes",
   "Internet",
   "Relationships",
@@ -72,21 +67,6 @@ export interface AppNotification {
   read: boolean;
 }
 
-export type NotificationType = "submitted" | "approved" | "rejected";
-
-/** In-app notification for a registered user about one of their submissions. */
-export interface AppNotification {
-  id: string;
-  userId: string; // recipient
-  slangId: string;
-  slug: string;
-  type: NotificationType;
-  title: string;
-  message: string;
-  createdAt: string; // ISO
-  read: boolean;
-}
-
 export interface LeaderRow {
   user: User;
   totalViews: number;
@@ -96,6 +76,8 @@ export interface LeaderRow {
 export interface Result {
   ok: boolean;
   error?: string;
+  /** Category checks: an existing category the new name looks like. The caller can confirm and retry. */
+  similar?: string;
 }
 
 export type AdSize = "leaderboard" | "rectangle" | "banner";
