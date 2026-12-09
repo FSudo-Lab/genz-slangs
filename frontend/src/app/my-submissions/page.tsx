@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
 import StatusBadge from "@/components/StatusBadge";
@@ -12,7 +14,20 @@ import { formatNumber, timeAgo } from "@/lib/utils";
 
 type Filter = "all" | SlangStatus;
 
-function Stepper({ status }: { status: SlangStatus }) {
+function Stepper({ status, direct = false }: { status: SlangStatus; direct?: boolean }) {
+  if (direct && status === "approved") {
+    return (
+      <div className="stepper" aria-label="Status: published">
+        <div className="st done">
+          <i>✓</i>Submitted
+        </div>
+        <span className="st-line on" />
+        <div className="st done">
+          <i>✓</i>Live
+        </div>
+      </div>
+    );
+  }
   const reviewed = status !== "pending";
   return (
     <div className="stepper" aria-label={`Status: ${status}`}>
@@ -33,10 +48,17 @@ function Stepper({ status }: { status: SlangStatus }) {
 }
 
 function Content() {
-  const { mySubmissions, resubmit } = useStore();
+  const { mySubmissions, resubmit, currentUser } = useStore();
+  const router = useRouter();
+  // For admins this page is replaced by the Word Library.
+  useEffect(() => {
+    if (currentUser?.role === "admin") router.replace("/admin/library");
+  }, [currentUser, router]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
+
+  if (currentUser?.role === "admin") return null; // redirecting to the Word Library
 
   const count = (s: SlangStatus) => mySubmissions.filter((x) => x.status === s).length;
   const term = q.trim().toLowerCase();
@@ -99,18 +121,20 @@ function Content() {
         </div>
       ) : (
         <div className="sub-list">
-          {list.map((s, i) => (
-            <div key={s.id} className="sub-item" data-s={s.status} style={{ animationDelay: `${i * 50}ms` }}>
-              <div className="sub-top">
-                <h3>{s.word}</h3>
-                <StatusBadge status={s.status} />
-              </div>
-              <p>{s.meaning}</p>
-              <Stepper status={s.status} />
-              <p className="sub-meta">
-                {s.category}, submitted {timeAgo(s.createdAt)}
-                {s.status === "approved" && <>, {formatNumber(s.views)} views</>}
-              </p>
+          {list.map((s, i) => {
+            const isDirect = s.status === "approved" && !s.reviewedAt;
+            return (
+              <div key={s.id} className="sub-item" data-s={s.status} style={{ animationDelay: `${i * 50}ms` }}>
+                <div className="sub-top">
+                  <h3>{s.word}</h3>
+                  <StatusBadge status={s.status} label={isDirect ? "Published" : undefined} />
+                </div>
+                <p>{s.meaning}</p>
+                <Stepper status={s.status} direct={isDirect} />
+                <p className="sub-meta">
+                  {s.category}, {isDirect ? "published" : "submitted"} {timeAgo(s.createdAt)}
+                  {s.status === "approved" && <>, {formatNumber(s.views)} views</>}
+                </p>
 
               {s.status === "rejected" && s.rejectionReason && (
                 <div className="reason">
@@ -131,12 +155,13 @@ function Content() {
                   </button>
                 )}
               </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {editing && (
+      {editing && typeof document !== "undefined" && createPortal(
         <div className="modal-backdrop" onClick={() => setEditingId(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Edit and resubmit">
             <h3>Edit and resubmit</h3>
@@ -155,7 +180,8 @@ function Content() {
               }}
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

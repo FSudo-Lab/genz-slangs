@@ -3,17 +3,22 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
-import { CATEGORIES, type Result, type Slang, type SubmitInput } from "@/lib/types";
+import type { Category, Result, Slang, SubmitInput } from "@/lib/types";
 import { slugify } from "@/lib/utils";
 
-const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "Vibes", relatedIds: [] };
+const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "", relatedIds: [] };
 const MAX_RELATED = 5;
+const DEFAULT_VISIBLE_CATS = 5;
 
 /** Submission form with live duplicate check, related-word links, and counters. Reports every change via onChange (for the live preview). */
 export default function SubmitForm({
   initial,
   ignoreId,
-  submitLabel = "Submit for review",
+  submitLabel,
+  directPublish = false,
+  confirmTitle,
+  confirmText,
+  confirmLabel,
   onSubmit,
   onCancel,
   onChange,
@@ -21,22 +26,88 @@ export default function SubmitForm({
   initial?: SubmitInput;
   ignoreId?: string;
   submitLabel?: string;
+  directPublish?: boolean;
+  confirmTitle?: string;
+  confirmText?: string;
+  confirmLabel?: string;
   onSubmit: (input: SubmitInput) => Result;
   onCancel?: () => void;
   onChange?: (v: SubmitInput) => void;
 }) {
-  const { slangs, approved } = useStore();
+  const buttonLabel = submitLabel ?? (directPublish ? "Submit" : "Submit for review");
+  const modalTitle = confirmTitle ?? (directPublish ? "Submit and publish?" : "Submit for review?");
+  const modalText =
+    confirmText ??
+    (directPublish
+      ? "Your word will go live in the archive right away. Make sure everything looks good."
+      : "Your word will be checked by an admin before it goes live. Make sure everything looks good.");
+  const modalLabel = confirmLabel ?? (directPublish ? "Yes, publish" : "Yes, submit");
+  const { slangs, approved, categories } = useStore();
+  const blank = (): SubmitInput => ({ ...EMPTY, category: categories[0] ?? "" });
   const [values, setValues] = useState<SubmitInput>(() => ({
-    ...(initial ?? EMPTY),
+    ...(initial ?? blank()),
     relatedIds: initial?.relatedIds ?? [],
   }));
+
+  // If the chosen category was renamed or removed by an admin, fall back to the first one.
+  useEffect(() => {
+    if (categories.length && !categories.includes(values.category)) setValues((p) => ({ ...p, category: categories[0] }));
+  }, [categories, values.category]);
   const [relQuery, setRelQuery] = useState("");
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [catQuery, setCatQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const formRef = useRef<HTMLFormElement | null>(null);
+  const catSearchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => onChange?.(values), [values]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!catModalOpen) return;
+    catSearchRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCatModalOpen(false);
+        setCatQuery("");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [catModalOpen]);
+
+  // Dynamic categories from the store (GA-16), arranged alphabetically (A–Z).
+  const allCategories = useMemo(
+    () => Array.from(new Set(categories)).sort((a, b) => a.localeCompare(b)),
+    [categories],
+  );
+
+  // Show a limited A–Z slice by default, always keeping the active selected category visible on the form.
+  const visibleCategories = useMemo(() => {
+    if (allCategories.length <= DEFAULT_VISIBLE_CATS) return allCategories;
+    const base = allCategories.slice(0, DEFAULT_VISIBLE_CATS);
+    if (!values.category || base.includes(values.category)) return base;
+    return [...allCategories.slice(0, DEFAULT_VISIBLE_CATS - 1), values.category].sort((a, b) => a.localeCompare(b));
+  }, [allCategories, values.category]);
+
+  const hasMoreCategories = allCategories.length > visibleCategories.length;
+
+  const filteredModalCategories = useMemo(() => {
+    const q = catQuery.trim().toLowerCase();
+    if (!q) return allCategories;
+    return allCategories.filter((c) => c.toLowerCase().includes(q));
+  }, [allCategories, catQuery]);
+
+  const closeCatModal = () => {
+    setCatModalOpen(false);
+    setCatQuery("");
+  };
+
+  const selectCategory = (c: Category) => {
+    set("category", c);
+    closeCatModal();
+  };
 
   const set = <K extends keyof SubmitInput>(key: K, v: SubmitInput[K]) => setValues((p) => ({ ...p, [key]: v }));
 
@@ -111,7 +182,7 @@ export default function SubmitForm({
     } else {
       setError(null);
       if (!initial) {
-        setValues(EMPTY);
+        setValues(blank());
         setRelQuery("");
       }
     }
@@ -121,11 +192,92 @@ export default function SubmitForm({
     ? createPortal(
         <div className="modal-overlay" onClick={() => setConfirming(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-            <h3>Submit for review?</h3>
-            <p>Your word will be checked by an admin before it goes live. Make sure everything looks good.</p>
+            <h3>{modalTitle}</h3>
+            <p>{modalText}</p>
             <div className="modal-actions">
-              <button className="btn btn-ink" onClick={handleConfirm}>Yes, submit</button>
+              <button className="btn btn-ink" onClick={handleConfirm}>{modalLabel}</button>
               <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )
+    : null;
+
+  const catModal = catModalOpen && typeof document !== "undefined"
+    ? createPortal(
+        <div className="modal-overlay" onClick={closeCatModal}>
+          <div
+            className="modal cat-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cat-modal-title"
+          >
+            <div className="cat-modal-head">
+              <h3 id="cat-modal-title">Select a category</h3>
+              <button type="button" className="cat-modal-close" onClick={closeCatModal} aria-label="Close categories">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="cat-modal-search">
+              <svg className="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                ref={catSearchRef}
+                type="search"
+                value={catQuery}
+                onChange={(e) => setCatQuery(e.target.value)}
+                placeholder="Search categories..."
+                aria-label="Search categories"
+              />
+              {catQuery && (
+                <button type="button" className="cat-modal-clear" onClick={() => setCatQuery("")} aria-label="Clear search">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="square" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            {filteredModalCategories.length > 0 ? (
+              <ul className="cat-modal-list" role="listbox" aria-label="Available categories">
+                {filteredModalCategories.map((c) => {
+                  const selected = values.category === c;
+                  return (
+                    <li key={c}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        className={`cat-modal-opt ${selected ? "on" : ""}`}
+                        onClick={() => selectCategory(c)}
+                      >
+                        <span>{c}</span>
+                        {selected && (
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="square" aria-hidden="true">
+                            <path d="m5 12 5 5L19 7" />
+                          </svg>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="cat-modal-empty">No categories match &ldquo;{catQuery.trim()}&rdquo;.</p>
+            )}
+
+            <div className="cat-modal-foot">
+              <span>{allCategories.length} categories · A–Z</span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={closeCatModal}>
+                Close
+              </button>
             </div>
           </div>
         </div>,
@@ -136,6 +288,7 @@ export default function SubmitForm({
   return (
     <>
     {confirmModal}
+    {catModal}
     <form ref={formRef} className="form" onSubmit={handleSubmit} noValidate>
       {error && (
         <div className="form-error" key={errKey} role="alert">
@@ -167,21 +320,41 @@ export default function SubmitForm({
       </div>
 
       <div className="field">
-        <label htmlFor="origin">Where is it from? (optional, helps approval)</label>
+        <label htmlFor="origin">
+          {directPublish ? "Where is it from? (optional)" : "Where is it from? (optional, helps approval)"}
+        </label>
         <input id="origin" value={values.origin} maxLength={160} placeholder="TikTok, gaming, Pinoy Twitter, a song…" onChange={(e) => set("origin", e.target.value)} />
       </div>
 
       <div className="field">
-        <span className="lbl" id="cat-lbl">
-          Category
-        </span>
+        <div className="cat-label-row">
+          <span className="lbl" id="cat-lbl">
+            Category
+          </span>
+          <span className="cat-selected-note" aria-live="polite">
+            Selected: <b>{values.category}</b>
+          </span>
+        </div>
         <div className="cats" role="radiogroup" aria-labelledby="cat-lbl">
-          {CATEGORIES.map((c) => (
+          {visibleCategories.map((c) => (
             <label key={c} className="cat">
               <input type="radio" name="category" value={c} checked={values.category === c} onChange={() => set("category", c)} />
               <span>{c}</span>
             </label>
           ))}
+          {hasMoreCategories && (
+            <button
+              type="button"
+              className="cat-more"
+              onClick={() => setCatModalOpen(true)}
+              aria-haspopup="dialog"
+            >
+              Show More
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
 
@@ -203,6 +376,7 @@ export default function SubmitForm({
         )}
         <input
           id="related-search"
+          className="rel-search"
           value={relQuery}
           disabled={chosenIds.length >= MAX_RELATED}
           placeholder={chosenIds.length >= MAX_RELATED ? "Up to 5 connected words reached" : "Search approved words to connect, e.g. rizz, aura…"}
@@ -234,7 +408,7 @@ export default function SubmitForm({
 
       <div className="form-actions">
         <button className="btn btn-ink" type="submit" disabled={!!dup}>
-          {submitLabel}
+          {buttonLabel}
         </button>
         {onCancel && (
           <button className="btn btn-ghost" type="button" onClick={onCancel}>

@@ -6,7 +6,6 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import SlangCard from "@/components/SlangCard";
 import { useStore } from "@/lib/store";
-import { CATEGORIES } from "@/lib/types";
 import { firstLetter } from "@/lib/utils";
 
 type Sort = "az" | "views" | "newest";
@@ -24,7 +23,7 @@ function loadFilters(): FilterCache | null { try { return JSON.parse(sessionStor
 
 function ArchiveInner() {
   const router = useRouter();
-  const { approved } = useStore();
+  const { approved, categories, ready } = useStore();
   const params = useSearchParams();
   const urlQ = params.get("q") ?? "";
   const saved = loadFilters();
@@ -46,6 +45,10 @@ function ArchiveInner() {
   const letterDragRef = useRef({ down: false, startX: 0, scrollLeft: 0, moved: false });
 
   useEffect(() => { saveFilters({ q, category, sort, letter }); }, [q, category, sort, letter]);
+  // A saved filter may point at a category an admin has since renamed or removed.
+  useEffect(() => {
+    if (ready && category !== "All" && !categories.includes(category)) setCategory("All");
+  }, [ready, categories, category]);
 
   useEffect(() => {
     if (window.self !== window.top) document.body.classList.add("in-iframe");
@@ -187,7 +190,7 @@ function ArchiveInner() {
             }
           }}
         >
-          {["All", ...CATEGORIES.filter((c) => counts.get(c))].map((c) => (
+          {["All", ...categories.filter((c) => counts.get(c))].map((c) => (
             <button key={c} role="tab" aria-selected={category === c} className={`am-cat ${category === c ? "on" : ""}`}
               onClick={() => {
                 setCategory(c);
@@ -358,7 +361,7 @@ function ArchiveInner() {
 
         {showCats && (
           <div className="fchips tb-expand" role="group" aria-label="Category">
-            {CATEGORIES.filter((c) => counts.get(c)).map((c) => (
+            {categories.filter((c) => counts.get(c)).map((c) => (
               <button key={c} className={`fchip ${category === c ? "on" : ""}`} onClick={() => { setCategory(c); setShowCats(false); }}>
                 {c}<small>{counts.get(c)}</small>
               </button>

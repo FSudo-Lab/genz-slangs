@@ -11,11 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import { SEED_SLANGS, SEED_USERS } from "./seed";
-import { CATEGORIES } from "./types";
-import type { Ad, AdSize, AppNotification, LeaderRow, NotificationType, Result, Slang, SubmitInput, User } from "./types";
+import { DEFAULT_CATEGORIES } from "./types";
+import type { Category, Ad, AdSize, AppNotification, LeaderRow, NotificationType, Result, Slang, SubmitInput, User } from "./types";
 import { slugify } from "./utils";
 import { isAdLive } from "./adSchedule";
 import { pruneAdMedia } from "./adMedia";
+import { checkCategoryName as checkCategoryRules } from "./categories";
 
 /**
  * Client-side mock "backend" for the MVP.
@@ -29,6 +30,7 @@ const VIEWED_KEY = "gen-archives:viewed";
 interface PersistedState {
   users: User[];
   slangs: Slang[];
+  categories: Category[]; // managed by admins in the Word Library
   notifications: AppNotification[];
   currentUserId: string | null;
   ads: Ad[];
@@ -77,6 +79,13 @@ interface Store {
   reject: (id: string, reason: string) => void;
   recordView: (id: string) => void;
   resetDemo: () => void;
+  /** Admin Word Library: categories and published entries. */
+  categories: Category[];
+  addCategory: (name: string, allowSimilar?: boolean) => Result;
+  renameCategory: (from: string, to: string, allowSimilar?: boolean) => Result;
+  removeCategory: (name: string, moveTo: string) => Result;
+  updateSlang: (id: string, input: SubmitInput) => Result;
+  deleteSlang: (id: string) => Result;
   dismissToast: (id: number) => void;
   pushToast: (message: string, tone?: "ok" | "error") => void;
   createAd: (name: string, size: AdSize) => string;
@@ -96,6 +105,7 @@ const StoreContext = createContext<Store | null>(null);
 const initialState = (): PersistedState => ({
   users: SEED_USERS,
   slangs: SEED_SLANGS,
+  categories: [...DEFAULT_CATEGORIES],
   notifications: [],
   currentUserId: null,
   ads: [],
@@ -103,6 +113,22 @@ const initialState = (): PersistedState => ({
   adPlacements: {},
   publishedPlacements: {},
 });
+
+/** Trim, drop empties and case-insensitive duplicates, then add any category a word still uses. */
+function loadCategories(raw: unknown, slangs: Slang[]): Category[] {
+  const out: Category[] = [];
+  const seen = new Set<string>();
+  const push = (c: unknown) => {
+    if (typeof c !== "string") return;
+    const name = c.trim();
+    if (!name || seen.has(name.toLowerCase())) return;
+    seen.add(name.toLowerCase());
+    out.push(name);
+  };
+  (Array.isArray(raw) ? raw : DEFAULT_CATEGORIES).forEach(push);
+  slangs.forEach((sl) => push(sl.category));
+  return out.length ? out : [...DEFAULT_CATEGORIES];
+}
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
@@ -201,6 +227,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setState({
             ...parsed,
             notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+            categories: loadCategories(parsed.categories, parsed.slangs),
             ...migrateAds(parsed as unknown as Json),
           });
         }
@@ -359,9 +386,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (word.length < 2) return { ok: false, error: "Word is too short." };
       if (word.length > 40) return { ok: false, error: "Word is too long (max 40)." };
       if (input.meaning.trim().length < 10) return { ok: false, error: "Meaning needs at least 10 characters." };
+      if (input.meaning.trim().length > 280) return { ok: false, error: "Meaning is too long (max 280)." };
       if (input.example.trim().length < 5) return { ok: false, error: "Add an example sentence." };
+      if (input.example.trim().length > 160) return { ok: false, error: "Example is too long (max 160)." };
+      if (input.origin.trim().length > 160) return { ok: false, error: "Origin is too long (max 160)." };
       const slug = slugify(word);
       if (!slug) return { ok: false, error: "Word must contain letters or numbers." };
+      if (!state.categories.includes(input.category)) return { ok: false, error: "Pick a category from the list." };
       const dup = state.slangs.find(
         (s) => s.slug === slug && s.id !== ignoreId && (s.status === "approved" || s.status === "pending"),
       );
@@ -372,7 +403,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         };
       return { ok: true };
     },
-    [state.slangs],
+    [state.slangs, state.categories],
   );
 
   const cleanRelatedIds = useCallback(
@@ -397,6 +428,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!currentUser) return { ok: false, error: "Log in to submit a slang." };
       const check = validate(input);
       if (!check.ok) return check;
+      const isAdmin = currentUser.role === "admin";
       const slang: Slang = {
         id: `s-${Date.now().toString(36)}`,
         slug: slugify(input.word),
@@ -407,16 +439,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         category: input.category,
         relatedIds: cleanRelatedIds(input.relatedIds),
         authorId: currentUser.id,
-        status: "pending",
+        status: isAdmin ? "approved" : "pending",
         views: 0,
         createdAt: new Date().toISOString(),
       };
       setState((s) => ({
         ...s,
         slangs: [slang, ...s.slangs],
-        notifications: [makeNotification(slang, "submitted"), ...s.notifications],
+        notifications: isAdmin ? s.notifications : [makeNotification(slang, "submitted"), ...s.notifications],
       }));
-      pushToast("Submitted! Waiting for admin review.");
+      pushToast(isAdmin ? "Published! It's now live in the archive." : "Submitted! Waiting for admin review.");
       return { ok: true };
     },
     [currentUser, validate, cleanRelatedIds, pushToast],
@@ -473,7 +505,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         id,
       );
       if (!check.ok) return check;
-      if (!CATEGORIES.includes(target.category)) return { ok: false, error: "Pick a valid category before approving." };
+      if (!state.categories.includes(target.category)) return { ok: false, error: "Pick a valid category before approving." };
       if (state.slangs.some((x) => x.id !== id && x.status === "approved" && x.slug === slugify(target.word)))
         return { ok: false, error: "A word with the same spelling is already live in the archive." };
       setState((s) => ({
@@ -488,7 +520,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       pushToast("Approved. It's now live in the archive.");
       return { ok: true };
     },
-    [currentUser, state.slangs, validate, pushToast],
+    [currentUser, state.slangs, state.categories, validate, pushToast],
   );
 
   const reject = useCallback(
@@ -641,6 +673,131 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // ---------- Word Library (admin) ----------
+  const isAdmin = currentUser?.role === "admin";
+
+  /**
+   * Category rules live in lib/categories.ts (shared with the form hints).
+   * A name that only looks like an existing one (plural, one typo) needs allowSimilar to go through.
+   */
+  const checkCategoryName = useCallback(
+    (raw: string, ignore: string | undefined, allowSimilar: boolean): Result & { name: string } => {
+      const check = checkCategoryRules(raw, state.categories, ignore);
+      if (!check.ok) return { ok: false, error: check.error, name: check.name };
+      if (check.similar && !allowSimilar)
+        return { ok: false, error: `Looks a lot like "${check.similar}". Check it isn't the same category.`, similar: check.similar, name: check.name };
+      return { ok: true, name: check.name };
+    },
+    [state.categories],
+  );
+
+  const addCategory = useCallback(
+    (raw: string, allowSimilar = false): Result => {
+      if (!isAdmin) return { ok: false, error: "Only admins can manage categories." };
+      const check = checkCategoryName(raw, undefined, allowSimilar);
+      if (!check.ok) return check;
+      const name = check.name;
+      setState((s) => ({ ...s, categories: [...s.categories, name] }));
+      pushToast(`Category "${name}" added.`);
+      return { ok: true };
+    },
+    [isAdmin, checkCategoryName, pushToast],
+  );
+
+  const renameCategory = useCallback(
+    (from: string, raw: string, allowSimilar = false): Result => {
+      if (!isAdmin) return { ok: false, error: "Only admins can manage categories." };
+      if (!state.categories.includes(from)) return { ok: false, error: "That category no longer exists." };
+      const check = checkCategoryName(raw, from, allowSimilar);
+      if (!check.ok) return check;
+      const to = check.name;
+      if (to === from) return { ok: true };
+      // Every word in the old category moves with it, so nothing is lost.
+      setState((s) => ({
+        ...s,
+        categories: s.categories.map((c) => (c === from ? to : c)),
+        slangs: s.slangs.map((x) => (x.category === from ? { ...x, category: to } : x)),
+      }));
+      pushToast(`Renamed "${from}" to "${to}".`);
+      return { ok: true };
+    },
+    [isAdmin, state.categories, checkCategoryName, pushToast],
+  );
+
+  const removeCategory = useCallback(
+    (name: string, moveTo: string): Result => {
+      if (!isAdmin) return { ok: false, error: "Only admins can manage categories." };
+      if (!state.categories.includes(name)) return { ok: false, error: "That category no longer exists." };
+      if (state.categories.length <= 1) return { ok: false, error: "Keep at least one category." };
+      if (moveTo === name || !state.categories.includes(moveTo)) return { ok: false, error: "Pick another category for its words." };
+      const moved = state.slangs.filter((x) => x.category === name).length;
+      setState((s) => ({
+        ...s,
+        categories: s.categories.filter((c) => c !== name),
+        slangs: s.slangs.map((x) => (x.category === name ? { ...x, category: moveTo } : x)),
+      }));
+      pushToast(moved ? `Removed "${name}". ${moved} word${moved === 1 ? "" : "s"} moved to "${moveTo}".` : `Removed "${name}".`);
+      return { ok: true };
+    },
+    [isAdmin, state.categories, state.slangs, pushToast],
+  );
+
+  const updateSlang = useCallback(
+    (id: string, input: SubmitInput): Result => {
+      if (!isAdmin) return { ok: false, error: "Only admins can edit words." };
+      const target = state.slangs.find((x) => x.id === id);
+      if (!target) return { ok: false, error: "That word no longer exists." };
+      const check = validate(input, id);
+      if (!check.ok) return check;
+      const slug = slugify(input.word);
+      const relatedIds = cleanRelatedIds(input.relatedIds, id);
+      setState((s) => ({
+        ...s,
+        slangs: s.slangs.map((x) =>
+          x.id === id
+            ? {
+                ...x,
+                slug,
+                word: input.word.trim(),
+                meaning: input.meaning.trim(),
+                example: input.example.trim(),
+                origin: input.origin.trim(),
+                category: input.category,
+                relatedIds,
+              }
+            : x,
+        ),
+        // Keep notification links pointing at the word if its spelling changed.
+        notifications: s.notifications.map((n) => (n.slangId === id ? { ...n, slug } : n)),
+      }));
+      pushToast(`Saved changes to "${input.word.trim()}".`);
+      return { ok: true };
+    },
+    [isAdmin, state.slangs, validate, cleanRelatedIds, pushToast],
+  );
+
+  const deleteSlang = useCallback(
+    (id: string): Result => {
+      if (!isAdmin) return { ok: false, error: "Only admins can delete words." };
+      const target = state.slangs.find((x) => x.id === id);
+      if (!target) return { ok: false, error: "That word no longer exists." };
+      setState((s) => ({
+        ...s,
+        slangs: s.slangs
+          .filter((x) => x.id !== id)
+          .map((x) => {
+            if (!x.relatedIds?.includes(id)) return x;
+            const rest = x.relatedIds.filter((r) => r !== id);
+            return { ...x, relatedIds: rest.length ? rest : undefined };
+          }),
+        notifications: s.notifications.filter((n) => n.slangId !== id),
+      }));
+      pushToast(`Deleted "${target.word}".`);
+      return { ok: true };
+    },
+    [isAdmin, state.slangs, pushToast],
+  );
+
   const value: Store = {
     ready,
     currentUser,
@@ -673,6 +830,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reject,
     recordView,
     resetDemo,
+    categories: state.categories,
+    addCategory,
+    renameCategory,
+    removeCategory,
+    updateSlang,
+    deleteSlang,
     dismissToast,
     pushToast,
     createAd,
