@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
 import StatusBadge from "@/components/StatusBadge";
@@ -152,7 +153,7 @@ function Content() {
         </div>
       )}
 
-      {editing && (
+      {editing && typeof document !== "undefined" && createPortal(
         <div className="modal-backdrop" onClick={() => setEditingId(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Edit and resubmit">
             <h3>Edit and resubmit</h3>
@@ -171,7 +172,8 @@ function Content() {
               }}
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
