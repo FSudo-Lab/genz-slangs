@@ -72,21 +72,6 @@ export interface AppNotification {
   read: boolean;
 }
 
-export type NotificationType = "submitted" | "approved" | "rejected";
-
-/** In-app notification for a registered user about one of their submissions. */
-export interface AppNotification {
-  id: string;
-  userId: string; // recipient
-  slangId: string;
-  slug: string;
-  type: NotificationType;
-  title: string;
-  message: string;
-  createdAt: string; // ISO
-  read: boolean;
-}
-
 export interface LeaderRow {
   user: User;
   totalViews: number;
