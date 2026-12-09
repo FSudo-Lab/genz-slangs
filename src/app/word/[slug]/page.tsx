@@ -48,7 +48,14 @@ export default function WordPage() {
     );
 
   const author = getUser(slang.authorId);
-  const related = approved.filter((s) => s.category === slang.category && s.id !== slang.id).slice(0, 5);
+  const explicitRelated = (slang.relatedIds ?? [])
+    .map((rid) => approved.find((s) => s.id === rid && s.id !== slang.id))
+    .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  const explicitSet = new Set(explicitRelated.map((s) => s.id));
+  const fallbackRelated = approved.filter(
+    (s) => s.category === slang.category && s.id !== slang.id && !explicitSet.has(s.id),
+  );
+  const related = [...explicitRelated, ...fallbackRelated].slice(0, 5);
   const i = sorted.findIndex((s) => s.id === slang.id);
   const prev = sorted[(i - 1 + sorted.length) % sorted.length];
   const next = sorted[(i + 1) % sorted.length];
@@ -160,7 +167,9 @@ export default function WordPage() {
 
       {related.length > 0 && (
         <div style={{ marginTop: 44 }}>
-          <h2 style={{ fontSize: "2rem", marginBottom: 16 }}>More in {slang.category}</h2>
+          <h2 style={{ fontSize: "2rem", marginBottom: 16 }}>
+            {explicitRelated.length > 0 ? "Related words" : `More in ${slang.category}`}
+          </h2>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             {related.map((r) => (
               <Link key={r.id} href={`/word/${r.slug}`} className="chip">

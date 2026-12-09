@@ -38,6 +38,7 @@ export interface Slang {
   example: string;
   origin: string;
   category: Category;
+  relatedIds?: string[];
   authorId: string;
   status: SlangStatus;
   views: number;
@@ -53,6 +54,22 @@ export interface SubmitInput {
   example: string;
   origin: string;
   category: Category;
+  relatedIds?: string[];
+}
+
+export type NotificationType = "submitted" | "approved" | "rejected";
+
+/** In-app notification for a registered user about one of their submissions. */
+export interface AppNotification {
+  id: string;
+  userId: string; // recipient
+  slangId: string;
+  slug: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  createdAt: string; // ISO
+  read: boolean;
 }
 
 export type NotificationType = "submitted" | "approved" | "rejected";

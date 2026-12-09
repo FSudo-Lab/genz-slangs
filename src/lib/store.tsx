@@ -375,6 +375,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [state.slangs],
   );
 
+  const cleanRelatedIds = useCallback(
+    (ids: string[] | undefined, ignoreId?: string): string[] | undefined => {
+      if (!ids?.length) return undefined;
+      const approvedIds = new Set(state.slangs.filter((s) => s.status === "approved").map((s) => s.id));
+      const seen = new Set<string>();
+      const cleaned: string[] = [];
+      for (const rid of ids) {
+        if (rid === ignoreId || seen.has(rid) || !approvedIds.has(rid)) continue;
+        seen.add(rid);
+        cleaned.push(rid);
+        if (cleaned.length >= 5) break;
+      }
+      return cleaned.length ? cleaned : undefined;
+    },
+    [state.slangs],
+  );
+
   const submit = useCallback(
     (input: SubmitInput): Result => {
       if (!currentUser) return { ok: false, error: "Log in to submit a slang." };
@@ -388,6 +405,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         example: input.example.trim(),
         origin: input.origin.trim(),
         category: input.category,
+        relatedIds: cleanRelatedIds(input.relatedIds),
         authorId: currentUser.id,
         status: "pending",
         views: 0,
@@ -401,7 +419,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       pushToast("Submitted! Waiting for admin review.");
       return { ok: true };
     },
-    [currentUser, validate, pushToast],
+    [currentUser, validate, cleanRelatedIds, pushToast],
   );
 
   const resubmit = useCallback(
@@ -412,7 +430,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "Only your rejected submissions can be resubmitted." };
       const check = validate(input, id);
       if (!check.ok) return check;
-      const resubmitted: Slang = { ...target, slug: slugify(input.word), word: input.word.trim(), status: "pending" };
+      const relatedIds = cleanRelatedIds(input.relatedIds, id);
+      const resubmitted: Slang = { ...target, slug: slugify(input.word), word: input.word.trim(), relatedIds, status: "pending" };
       setState((s) => ({
         ...s,
         notifications: [makeNotification(resubmitted, "submitted"), ...s.notifications],
@@ -426,6 +445,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 example: input.example.trim(),
                 origin: input.origin.trim(),
                 category: input.category,
+                relatedIds,
                 status: "pending" as const,
                 createdAt: new Date().toISOString(),
                 reviewedAt: undefined,
@@ -438,7 +458,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       pushToast("Resubmitted for review.");
       return { ok: true };
     },
-    [currentUser, state.slangs, validate, pushToast],
+    [currentUser, state.slangs, validate, cleanRelatedIds, pushToast],
   );
 
   const approve = useCallback(

@@ -144,7 +144,7 @@ function Content() {
               Fix what the admin pointed out, then send it back for review.
             </p>
             <SubmitForm
-              initial={{ word: editing.word, meaning: editing.meaning, example: editing.example, origin: editing.origin, category: editing.category }}
+              initial={{ word: editing.word, meaning: editing.meaning, example: editing.example, origin: editing.origin, category: editing.category, relatedIds: editing.relatedIds ?? [] }}
               ignoreId={editing.id}
               submitLabel="Resubmit"
               onCancel={() => setEditingId(null)}
