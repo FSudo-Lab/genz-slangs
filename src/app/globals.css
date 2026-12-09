@@ -315,6 +315,7 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 .back { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; min-height: 36px; border: 1px solid var(--line-strong); background: var(--paper); font-family: var(--mono); font-weight: 500; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 24px; transition: background 0.15s, color 0.15s; }
 .back:hover { background: var(--ink); color: var(--paper); }
 .word-hero { padding: 4px 0 30px; border-bottom: 1px solid var(--line-strong); margin-bottom: 26px; }
+.word-hero .tag { font-size: clamp(0.88rem, 1.4vw, 1rem); font-weight: 600; letter-spacing: 0.12em; }
 .word-big { font-size: clamp(3.2rem, 11vw, 7.2rem); line-height: 0.94; letter-spacing: -0.045em; margin: 14px 0 18px; word-break: break-word; }
 .meaning { font-size: clamp(1.1rem, 2.1vw, 1.4rem); max-width: 44ch; line-height: 1.45; color: var(--ink); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
