@@ -35,7 +35,15 @@ function ArchiveInner() {
   const [showCats, setShowCats] = useState(false);
   const [showLetters, setShowLetters] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
+  const [gridCols, setGridCols] = useState<2 | 3>(2);
+  const [draggingCats, setDraggingCats] = useState(false);
+  const [draggingLetters, setDraggingLetters] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const catsRef = useRef<HTMLDivElement | null>(null);
+  const lettersRef = useRef<HTMLDivElement | null>(null);
+  const sortWrapRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef({ down: false, startX: 0, scrollLeft: 0, moved: false });
+  const letterDragRef = useRef({ down: false, startX: 0, scrollLeft: 0, moved: false });
 
   useEffect(() => { saveFilters({ q, category, sort, letter }); }, [q, category, sort, letter]);
 
@@ -56,6 +64,17 @@ function ArchiveInner() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!sortOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (sortWrapRef.current && !sortWrapRef.current.contains(e.target as Node)) {
+        setSortOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [sortOpen]);
 
   const available = useMemo(() => new Set(approved.map((s) => firstLetter(s.word))), [approved]);
   // Letters that still have entries under the current category and search (mobile A–Z strip).
@@ -130,7 +149,44 @@ function ArchiveInner() {
           </button>
         </div>
 
-        <div className="am-cats" role="tablist" aria-label="Word categories">
+        <div
+          ref={catsRef}
+          className={`am-cats ${draggingCats ? "dragging" : ""}`}
+          role="tablist"
+          aria-label="Word categories"
+          onPointerDown={(e) => {
+            if (e.pointerType !== "mouse" || !catsRef.current) return;
+            dragRef.current = { down: true, startX: e.clientX, scrollLeft: catsRef.current.scrollLeft, moved: false };
+          }}
+          onPointerMove={(e) => {
+            if (!dragRef.current.down || !catsRef.current) return;
+            const dx = e.clientX - dragRef.current.startX;
+            if (Math.abs(dx) > 4) {
+              dragRef.current.moved = true;
+              if (!draggingCats) setDraggingCats(true);
+              catsRef.current.scrollLeft = dragRef.current.scrollLeft - dx;
+            }
+          }}
+          onPointerUp={() => {
+            dragRef.current.down = false;
+            setDraggingCats(false);
+          }}
+          onPointerCancel={() => {
+            dragRef.current.down = false;
+            setDraggingCats(false);
+          }}
+          onPointerLeave={() => {
+            dragRef.current.down = false;
+            setDraggingCats(false);
+          }}
+          onClickCapture={(e) => {
+            if (dragRef.current.moved) {
+              e.preventDefault();
+              e.stopPropagation();
+              dragRef.current.moved = false;
+            }
+          }}
+        >
           {["All", ...CATEGORIES.filter((c) => counts.get(c))].map((c) => (
             <button key={c} role="tab" aria-selected={category === c} className={`am-cat ${category === c ? "on" : ""}`}
               onClick={() => {
@@ -157,17 +213,84 @@ function ArchiveInner() {
             )}
           </div>
           <div className="am-tools">
-            <button className="am-btn" onClick={() => setSortOpen(true)} aria-haspopup="dialog">
-              Sort: {SORTS.find((s) => s.id === sort)?.short} <span aria-hidden="true">▾</span>
-            </button>
-            <button className={`am-btn ${showLetters || letter ? "on" : ""}`} aria-expanded={showLetters} onClick={() => setShowLetters((v) => !v)}>
+            <div className="am-sort-wrap" ref={sortWrapRef}>
+              <button
+                className={`am-btn ${sortOpen ? "on" : ""}`}
+                onClick={() => { setSortOpen((v) => !v); setShowLetters(false); }}
+                aria-haspopup="menu"
+                aria-expanded={sortOpen}
+              >
+                Sort: {SORTS.find((s) => s.id === sort)?.short} <span aria-hidden="true">▾</span>
+              </button>
+              {sortOpen && (
+                <div className="am-sort-menu" role="menu" aria-label="Sort entries">
+                  {SORTS.map((s) => (
+                    <button
+                      key={s.id}
+                      role="menuitemradio"
+                      aria-checked={sort === s.id}
+                      className={`am-sort-opt ${sort === s.id ? "on" : ""}`}
+                      onClick={() => {
+                        setSort(s.id);
+                        setSortOpen(false);
+                      }}
+                    >
+                      <span>{s.label}</span>
+                      {sort === s.id && <span aria-hidden="true">✓</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button
+              className={`am-btn ${showLetters || letter ? "on" : ""}`}
+              aria-expanded={showLetters}
+              onClick={() => { setShowLetters((v) => !v); setSortOpen(false); }}
+            >
               {letter ? `A–Z: ${letter}` : "A–Z"} <span aria-hidden="true">▾</span>
             </button>
           </div>
         </div>
 
         {showLetters && (
-          <div className="am-letters" role="group" aria-label="Filter by letter">
+          <div
+            ref={lettersRef}
+            className={`am-letters ${draggingLetters ? "dragging" : ""}`}
+            role="group"
+            aria-label="Filter by letter"
+            onPointerDown={(e) => {
+              if (e.pointerType !== "mouse" || !lettersRef.current) return;
+              letterDragRef.current = { down: true, startX: e.clientX, scrollLeft: lettersRef.current.scrollLeft, moved: false };
+            }}
+            onPointerMove={(e) => {
+              if (!letterDragRef.current.down || !lettersRef.current) return;
+              const dx = e.clientX - letterDragRef.current.startX;
+              if (Math.abs(dx) > 4) {
+                letterDragRef.current.moved = true;
+                if (!draggingLetters) setDraggingLetters(true);
+                lettersRef.current.scrollLeft = letterDragRef.current.scrollLeft - dx;
+              }
+            }}
+            onPointerUp={() => {
+              letterDragRef.current.down = false;
+              setDraggingLetters(false);
+            }}
+            onPointerCancel={() => {
+              letterDragRef.current.down = false;
+              setDraggingLetters(false);
+            }}
+            onPointerLeave={() => {
+              letterDragRef.current.down = false;
+              setDraggingLetters(false);
+            }}
+            onClickCapture={(e) => {
+              if (letterDragRef.current.moved) {
+                e.preventDefault();
+                e.stopPropagation();
+                letterDragRef.current.moved = false;
+              }
+            }}
+          >
             <button className={`am-letter am-all ${letter === null ? "on" : ""}`} onClick={() => setLetter(null)}>
               All
             </button>
@@ -185,31 +308,6 @@ function ArchiveInner() {
           </div>
         )}
       </div>
-
-      {sortOpen && (
-        <div className="am-sheet" onClick={() => setSortOpen(false)}>
-          <div className="am-sheet-panel" role="dialog" aria-modal="true" aria-label="Sort entries" onClick={(e) => e.stopPropagation()}>
-            <div className="am-sheet-head">
-              <span>Sort entries by</span>
-              <button onClick={() => setSortOpen(false)}>Close ✕</button>
-            </div>
-            {SORTS.map((s) => (
-              <button
-                key={s.id}
-                className={`am-sort ${sort === s.id ? "on" : ""}`}
-                aria-pressed={sort === s.id}
-                onClick={() => {
-                  setSort(s.id);
-                  setSortOpen(false);
-                }}
-              >
-                {s.label}
-                {sort === s.id && <span aria-hidden="true">✓</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="toolbar arch-d">
         <div className="tb-row">
@@ -279,17 +377,38 @@ function ArchiveInner() {
         )}
       </div>
 
-      <p className="count-note arch-d">
-        <span>
+      <div className="count-note arch-d">
+        <span className="count-text">
           <b>{results.length}</b> {results.length === 1 ? "word" : "words"}
           {filtered ? " match" : ""}
+          {filtered && (
+            <button className="count-clear" onClick={reset}>
+              Clear filters
+            </button>
+          )}
         </span>
-        {filtered && (
-          <button className="btn btn-line btn-sm" onClick={reset}>
-            Clear filters
-          </button>
-        )}
-      </p>
+        <div className="grid-toggle" role="group" aria-label="Grid columns">
+          <span className="grid-toggle-lbl">Grid:</span>
+          <div className="grid-toggle-btns">
+            <button
+              type="button"
+              className={gridCols === 2 ? "on" : ""}
+              aria-pressed={gridCols === 2}
+              onClick={() => setGridCols(2)}
+            >
+              2 col
+            </button>
+            <button
+              type="button"
+              className={gridCols === 3 ? "on" : ""}
+              aria-pressed={gridCols === 3}
+              onClick={() => setGridCols(3)}
+            >
+              3 col
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div className="ad-wrap" data-ad-zone="archive:above-grid">
         <AdSlot zone="archive:above-grid" />
@@ -312,7 +431,7 @@ function ArchiveInner() {
               </div>
             </div>
           ) : (
-            <div className="grid arch-grid">
+            <div className={`dict-grid ${gridCols === 3 ? "cols-3" : ""}`}>
               {results.map((s) => (
                 <SlangCard key={s.id} slang={s} q={q} />
               ))}

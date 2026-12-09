@@ -135,6 +135,12 @@ export default function Navbar() {
         {open && <div className="nav-backdrop" onClick={() => setOpen(false)} />}
 
         <div className={`nav-sheet ${open ? "open" : ""}`}>
+          {currentUser && (
+            <div className="user-chip" style={{ border: 0, borderBottom: "1px solid var(--line)", padding: "10px 16px", background: "var(--bg)" }}>
+              <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
+              <span>{currentUser.username}</span>
+            </div>
+          )}
           {links.map((l) => (
             <Link key={l.href} href={l.href} className={`nav-link ${l.href === activeHref ? "active" : ""}`}>
               {l.label}

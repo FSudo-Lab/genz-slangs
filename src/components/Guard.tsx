@@ -38,7 +38,10 @@ export default function Guard({ role, children }: { role?: Role; children: React
     return (
       <div className="container section">
         <div className="empty">
-          <span className="big">⛔</span>
+          <svg className="empty-ico" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" />
+            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
           <h2>Admins only</h2>
           <p style={{ marginBottom: 22 }}>Your account doesn&apos;t have access to this page.</p>
           <Link href="/archive" className="btn btn-primary">Back to the archive</Link>
