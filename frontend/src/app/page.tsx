@@ -28,17 +28,16 @@ export default function HomePage() {
       <div className="hero-wrap">
         <section className="container hero">
           <div className="hero-main">
-            <span className="kicker">Index of contemporary vernacular</span>
             <h1 className="hero-title">
               <span className="line">
                 <span>Gen Archives,</span>
               </span>
               <span className="line">
-                <span><em>where slang lives.</em></span>
+                <span><em>your slang guide.</em></span>
               </span>
             </h1>
             <p className="hero-sub">
-              An editorial record of what your feed keeps saying. Every word has a plain-English meaning, a real example, and an admin check. No account needed to browse.
+              Gen Archives is a community-built dictionary for modern slang. Search clear meanings and real examples, submit new words for admin review, and track top contributors. No account needed to browse.
             </p>
             <SearchBox />
             <div className="hero-actions">
