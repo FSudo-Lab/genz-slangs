@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
+import SlangCard from "@/components/SlangCard";
 import StatusBadge from "@/components/StatusBadge";
 import SubmitForm from "@/components/SubmitForm";
 import { useStore } from "@/lib/store";
@@ -68,7 +69,9 @@ function Content() {
       (!term || s.word.toLowerCase().includes(term) || s.meaning.toLowerCase().includes(term) || s.category.toLowerCase().includes(term)),
   );
   const editing = mySubmissions.find((s) => s.id === editingId);
-  const totalViews = mySubmissions.filter((s) => s.status === "approved").reduce((n, s) => n + s.views, 0);
+  // Only published (approved) words have public views. Same numbers as each word's page.
+  const live = mySubmissions.filter((s) => s.status === "approved").sort((a, b) => b.views - a.views || a.word.localeCompare(b.word));
+  const totalViews = live.reduce((n, s) => n + s.views, 0);
 
   const pills: { id: Filter; label: string; n: number }[] = [
     { id: "all", label: "All", n: mySubmissions.length },
@@ -117,8 +120,20 @@ function Content() {
         </div>
       ) : list.length === 0 ? (
         <div className="empty">
-          <p>{term ? <>No words match &ldquo;{q.trim()}&rdquo;.</> : "No words with this status."}</p>
+          <p>{term ? <>No words match &ldquo;{q.trim()}&rdquo;.</> : filter === "approved" ? "None of your words are live yet. Their views will show here once they are." : "No words with this status."}</p>
         </div>
+      ) : filter === "approved" ? (
+        <>
+          <p className="views-summary">
+            <b title={`${totalViews.toLocaleString("en")} views`}>{formatNumber(totalViews)}</b> total views across {live.length} live{" "}
+            {live.length === 1 ? "word" : "words"}, most viewed first. Only published words count.
+          </p>
+          <div className="dict-grid">
+            {live.filter((s) => list.includes(s)).map((s) => (
+              <SlangCard key={s.id} slang={s} q={q} showViews />
+            ))}
+          </div>
+        </>
       ) : (
         <div className="sub-list">
           {list.map((s, i) => {

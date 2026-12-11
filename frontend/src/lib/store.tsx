@@ -131,6 +131,19 @@ function loadCategories(raw: unknown, slangs: Slang[]): Category[] {
 }
 
 type Json = Record<string, unknown>;
+
+/** Parse and normalise saved app data; null when missing or not ours. */
+function readSaved(raw: string | null): PersistedState | null {
+  if (!raw) return null;
+  const parsed = JSON.parse(raw) as PersistedState;
+  if (!Array.isArray(parsed.users) || !Array.isArray(parsed.slangs)) return null;
+  return {
+    ...parsed,
+    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+    categories: loadCategories(parsed.categories, parsed.slangs),
+    ...migrateAds(parsed as unknown as Json),
+  };
+}
 const isObj = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
 
 /** Normalise saved ad data, including older saves (one ad per zone, media/links keyed by zone). */
@@ -220,26 +233,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Load persisted state after hydration (avoids SSR mismatch).
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as PersistedState;
-        if (Array.isArray(parsed.users) && Array.isArray(parsed.slangs)) {
-          setState({
-            ...parsed,
-            notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-            categories: loadCategories(parsed.categories, parsed.slangs),
-            ...migrateAds(parsed as unknown as Json),
-          });
-        }
-      }
+      const saved = readSaved(localStorage.getItem(STORAGE_KEY));
+      if (saved) setState(saved);
     } catch {
       /* ignore corrupt storage */
     }
     setReady(true);
   }, []);
 
+  // Another tab saved (e.g. a word page counted a view): take its data, so this tab shows the same
+  // numbers and never writes its older copy back over the newer one.
+  const fromOtherTab = useRef(false);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const saved = readSaved(e.newValue);
+        if (!saved) return;
+        fromOtherTab.current = true;
+        setState(saved);
+      } catch {
+        /* ignore corrupt storage */
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   useEffect(() => {
     if (!ready) return;
+    if (fromOtherTab.current) {
+      fromOtherTab.current = false; // already saved by the other tab
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
