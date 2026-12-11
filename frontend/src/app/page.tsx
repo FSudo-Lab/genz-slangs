@@ -97,10 +97,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="container ad-wrap" data-ad-zone="home:after-trending">
-        <AdSlot zone="home:after-trending" />
-      </div>
-
       <section className="container section">
         <div className="section-head">
           <h2>From a word to the archive</h2>
@@ -120,10 +116,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      <div className="container ad-wrap" data-ad-zone="home:after-steps">
-        <AdSlot zone="home:after-steps" />
-      </div>
 
       <section className="container section">
         <div className="section-head">
@@ -148,10 +140,6 @@ export default function HomePage() {
           ))}
         </div>
       </section>
-
-      <div className="container ad-wrap" data-ad-zone="home:above-cta">
-        <AdSlot zone="home:above-cta" />
-      </div>
 
       <section className="container">
         <div className="cta-band">
