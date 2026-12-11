@@ -25,6 +25,7 @@
   --bad: #a12a14;
   --bad-soft: #f6dcd5;
   --sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: var(--font-serif), Georgia, "Times New Roman", serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --out: cubic-bezier(0.16, 1, 0.3, 1);
   --radius: 2px;
@@ -138,7 +139,7 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 .hero-aside { padding-left: 32px; display: flex; align-items: flex-start; }
 .hero-title { font-size: clamp(2.8rem, 8vw, 5.4rem); line-height: 1.08; letter-spacing: -0.04em; margin-bottom: 20px; }
 .hero-title .line { display: block; }
-.hero-title em { font-style: italic; font-weight: 500; }
+.hero-title em { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 1.12em; letter-spacing: -0.015em; color: var(--accent); }
 .hero-sub { color: var(--muted); font-size: clamp(1rem, 1.8vw, 1.12rem); max-width: 52ch; margin-bottom: 28px; }
 .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 .hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); }
