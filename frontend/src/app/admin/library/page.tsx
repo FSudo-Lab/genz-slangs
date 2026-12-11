@@ -130,15 +130,10 @@ function Content() {
 
   return (
     <div className="container section" style={{ paddingTop: 20 }}>
-      <div className="section-head">
-        <div>
-          <h1 className="page-title" style={{ marginBottom: 6 }}>Word Library</h1>
-          <p className="lead">Every published word, whoever submitted it. Edit or delete entries and manage the categories people can pick.</p>
-        </div>
-        <Link href="/submit" className="btn btn-primary">
-          + Add Slang
-        </Link>
-      </div>
+      <h1 className="page-title">Word Library</h1>
+      <p className="lead" style={{ marginBottom: 24 }}>
+        Every published word, whoever submitted it. Edit or delete entries and manage the categories people can pick.
+      </p>
 
       <div className="summary-row">
         <span className="summary-pill"><b>{approved.length}</b>published</span>
