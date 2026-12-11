@@ -25,7 +25,11 @@ function formatShortDate(iso: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "2-digit" }).toUpperCase();
 }
 
-export default function SlangCard({ slang, q }: { slang: Slang; q?: string }) {
+/**
+ * `showViews` is for the author's own published words (My words → Approved): the view count
+ * moves into the footer in large type instead of the "Submitted by" line.
+ */
+export default function SlangCard({ slang, q, showViews = false }: { slang: Slang; q?: string; showViews?: boolean }) {
   const { getUser } = useStore();
   const author = getUser(slang.authorId);
   const dateLabel = formatShortDate(slang.createdAt);
@@ -35,8 +39,7 @@ export default function SlangCard({ slang, q }: { slang: Slang; q?: string }) {
       <div className="dc-meta">
         <span className="dc-cat">{slang.category}</span>
         <span className="dc-views">
-          {dateLabel ? `${dateLabel} · ` : ""}
-          {formatNumber(slang.views)} views
+          {showViews ? dateLabel : <>{dateLabel ? `${dateLabel} · ` : ""}{formatNumber(slang.views)} views</>}
         </span>
       </div>
       <h3 className="dc-word">
@@ -49,9 +52,15 @@ export default function SlangCard({ slang, q }: { slang: Slang; q?: string }) {
         </div>
       )}
       <div className="dc-foot">
-        <span className="dc-author">
-          {author ? `Submitted by @${author.username}` : "Community entry"}
-        </span>
+        {showViews ? (
+          <span className="dc-viewcount" title={`${slang.views.toLocaleString("en")} views`}>
+            <b>{formatNumber(slang.views)}</b> {slang.views === 1 ? "view" : "views"}
+          </span>
+        ) : (
+          <span className="dc-author">
+            {author ? `Submitted by @${author.username}` : "Community entry"}
+          </span>
+        )}
         <span className="dc-cta">
           See how it&apos;s used →
         </span>
