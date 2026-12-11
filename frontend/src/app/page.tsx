@@ -33,7 +33,7 @@ export default function HomePage() {
                 <span>Gen Archives,</span>
               </span>
               <span className="line">
-                <span><em>your slang guide.</em></span>
+                <span><em>keeping words alive.</em></span>
               </span>
             </h1>
             <p className="hero-sub">
