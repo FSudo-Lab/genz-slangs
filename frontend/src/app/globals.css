@@ -699,7 +699,7 @@ html:has(.modal-overlay, .modal-backdrop, .am-modal-bg) body { overflow: hidden;
 /* archive: results + optional right sidebar ad */
 .archive-body { display: flex; align-items: flex-start; gap: 24px; }
 .archive-main { flex: 1; min-width: 0; }
-.archive-sidebar { flex-shrink: 0; position: sticky; top: calc(var(--nav-h) + 20px); max-width: 310px; min-width: 160px; min-height: 180px; }
+.archive-sidebar { flex-shrink: 0; max-width: 310px; min-width: 160px; min-height: 180px; }
 .archive-sidebar:not(:has(.ad-slot)) { display: none; }
 body.in-iframe .archive-sidebar:not(:has(.ad-slot)) { display: flex; align-items: center; justify-content: center; width: 200px; border: 1px dashed var(--line); }
 body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side banner"; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
