@@ -1,15 +1,19 @@
 import type { CSSProperties } from "react";
 
 /**
- * Gen Archives wordmark. Text only: no image logo.
- * variant is kept so existing callers keep working ("dark" is unused in the paper theme).
+ * System logo image (transparent background).
+ * variant is kept so existing callers keep working.
  */
 type Props = { variant?: "light" | "dark"; height?: number; className?: string; style?: CSSProperties };
 
 export default function Logo({ height = 40, className, style }: Props) {
   return (
-    <span className={`logo wordmark ${className ?? ""}`} style={{ fontSize: Math.round(height * 0.55), ...style }}>
-      Gen Archives
-    </span>
+    <img
+      src="/genslangs-logo.png"
+      alt="GenSlangs"
+      height={height}
+      className={`logo logo-img ${className ?? ""}`}
+      style={{ height, width: "auto", ...style }}
+    />
   );
 }
