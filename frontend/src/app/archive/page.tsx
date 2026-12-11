@@ -17,7 +17,21 @@ const SORTS: { id: Sort; label: string; short: string }[] = [
 ];
 
 const FILTER_KEY = "archive-filters";
-type FilterCache = { q: string; category: string; sort: Sort; letter: string | null };
+const PER_PAGE = 12; // divides evenly into the 2- and 3-column grids
+
+/** Page buttons to show: all of them when few, otherwise 1 … around current … last. */
+function pageList(page: number, total: number): (number | "gap")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const out: (number | "gap")[] = [1];
+  const from = Math.max(2, page - 1);
+  const to = Math.min(total - 1, page + 1);
+  if (from > 2) out.push("gap");
+  for (let i = from; i <= to; i++) out.push(i);
+  if (to < total - 1) out.push("gap");
+  out.push(total);
+  return out;
+}
+type FilterCache = { q: string; category: string; sort: Sort; letter: string | null; page?: number };
 function saveFilters(s: FilterCache) { try { sessionStorage.setItem(FILTER_KEY, JSON.stringify(s)); } catch {} }
 function loadFilters(): FilterCache | null { try { return JSON.parse(sessionStorage.getItem(FILTER_KEY) ?? "null"); } catch { return null; } }
 
@@ -31,6 +45,8 @@ function ArchiveInner() {
   const [category, setCategory] = useState(saved?.category ?? "All");
   const [sort, setSort] = useState<Sort>(saved?.sort ?? "az");
   const [letter, setLetter] = useState<string | null>(saved?.letter ?? null);
+  const [page, setPage] = useState<number>(saved?.page && saved.page > 0 ? saved.page : 1);
+  const resultsTopRef = useRef<HTMLDivElement | null>(null);
   const [showCats, setShowCats] = useState(false);
   const [showLetters, setShowLetters] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -44,7 +60,17 @@ function ArchiveInner() {
   const dragRef = useRef({ down: false, startX: 0, scrollLeft: 0, moved: false });
   const letterDragRef = useRef({ down: false, startX: 0, scrollLeft: 0, moved: false });
 
-  useEffect(() => { saveFilters({ q, category, sort, letter }); }, [q, category, sort, letter]);
+  useEffect(() => { saveFilters({ q, category, sort, letter, page }); }, [q, category, sort, letter, page]);
+
+  // Any change to search, category, letter or sort starts again from page 1.
+  // (Skips the first run so a page restored from this session is kept.)
+  const filterKey = `${q}|${category}|${sort}|${letter ?? ""}`;
+  const lastFilterKey = useRef(filterKey);
+  useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    setPage(1);
+  }, [filterKey]);
   // A saved filter may point at a category an admin has since renamed or removed.
   useEffect(() => {
     if (ready && category !== "All" && !categories.includes(category)) setCategory("All");
@@ -109,6 +135,28 @@ function ArchiveInner() {
     });
     return list;
   }, [approved, q, category, sort, letter]);
+
+  // Filters and sorting run on the whole list first; pages just slice the result.
+  const totalPages = Math.max(1, Math.ceil(results.length / PER_PAGE));
+  const current = Math.min(page, totalPages);
+  const pageResults = results.slice((current - 1) * PER_PAGE, current * PER_PAGE);
+  const goTo = (p: number) => {
+    const next = Math.min(Math.max(1, p), totalPages);
+    if (next === current) return;
+    setPage(next);
+    const target = resultsTopRef.current;
+    if (!target) return;
+    // Land just below the sticky search/filter bar (desktop .arch-d or mobile .arch-m), not under it.
+    const bar = [...document.querySelectorAll<HTMLElement>(".toolbar.arch-d, .arch-m")].find((el) => el.offsetParent !== null);
+    const nav = document.querySelector<HTMLElement>(".nav");
+    const navBottom = nav ? nav.getBoundingClientRect().bottom : 0;
+    const barStyle = bar ? getComputedStyle(bar) : null;
+    const barBottom =
+      bar && barStyle?.position === "sticky" ? (parseFloat(barStyle.top) || navBottom) + bar.offsetHeight : navBottom;
+    const y = target.getBoundingClientRect().top + window.scrollY - barBottom - 12;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: Math.max(0, y), behavior: reduce ? "auto" : "smooth" });
+  };
 
   const filtered = q || category !== "All" || letter;
   const reset = () => {
@@ -418,7 +466,7 @@ function ArchiveInner() {
       </div>
 
       <div className="archive-body">
-        <div className="archive-main">
+        <div className="archive-main" ref={resultsTopRef}>
           {results.length === 0 ? (
             <div className="empty">
               <img src="/magnifier.png" alt="" width={80} height={80} style={{ marginBottom: 8 }} />
@@ -435,10 +483,37 @@ function ArchiveInner() {
             </div>
           ) : (
             <div className={`dict-grid ${gridCols === 3 ? "cols-3" : ""}`}>
-              {results.map((s) => (
+              {pageResults.map((s) => (
                 <SlangCard key={s.id} slang={s} q={q} />
               ))}
             </div>
+          )}
+
+          {totalPages > 1 && (
+            <nav className="lib-pager arch-pager" aria-label="Archive pages">
+              <span className="lib-pager-info">
+                {(current - 1) * PER_PAGE + 1}–{Math.min(current * PER_PAGE, results.length)} of {results.length} words
+              </span>
+              <div className="lib-pager-btns">
+                <button className="lib-pager-btn" onClick={() => goTo(current - 1)} disabled={current === 1} aria-label="Previous page">‹ Prev</button>
+                {pageList(current, totalPages).map((p, i) =>
+                  p === "gap" ? (
+                    <span key={`gap-${i}`} className="arch-pager-gap" aria-hidden="true">…</span>
+                  ) : (
+                    <button
+                      key={p}
+                      className={`lib-pager-btn${p === current ? " on" : ""}`}
+                      onClick={() => goTo(p)}
+                      aria-current={p === current ? "page" : undefined}
+                      aria-label={`Page ${p}`}
+                    >
+                      {p}
+                    </button>
+                  ),
+                )}
+                <button className="lib-pager-btn" onClick={() => goTo(current + 1)} disabled={current === totalPages} aria-label="Next page">Next ›</button>
+              </div>
+            </nav>
           )}
 
           <div className="ad-wrap" data-ad-zone="archive:below-grid">
