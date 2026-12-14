@@ -1,0 +1,170 @@
+"use client";
+
+import Logo from "@/components/Logo";
+import NotificationBell from "@/components/NotificationBell";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createPortal } from "react-dom";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useStore } from "@/lib/store";
+
+export default function Navbar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { currentUser, logout: storeLogout, pending } = useStore();
+  // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
+  const confirmLogout = () => {
+    setLogoutConfirm(false);
+    storeLogout();
+    if (pathname.startsWith("/admin") || pathname.startsWith("/my-submissions")) router.replace("/");
+  };
+  const [open, setOpen] = useState(false);
+  const [logoutConfirm, setLogoutConfirm] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const linksRef = useRef<HTMLElement | null>(null);
+  const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
+
+  const links = [
+    { href: "/", label: "Home" },
+    { href: "/archive", label: "Archive" },
+    { href: "/leaderboard", label: "Top 10" },
+    ...(currentUser
+      ? [currentUser.role === "admin" ? { href: "/admin/library", label: "Word Library" } : { href: "/my-submissions", label: "My words" }]
+      : []),
+    ...(currentUser?.role === "admin"
+      ? [
+          { href: "/admin", label: "Review", badge: pending.length },
+          { href: "/admin/ads", label: "Ads" },
+        ]
+      : []),
+  ];
+
+  const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  // Most specific match wins, so /admin/ads highlights "Ads" and /admin/library "Word Library" rather than "Review".
+  const activeHref = links.filter((l) => isActive(l.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
+
+  // Slide the highlighter under the active link (measured once per change, no per-frame work).
+  useEffect(() => {
+    const measure = () => {
+      const nav = linksRef.current;
+      if (!nav) return;
+      const el = nav.querySelector<HTMLElement>(`[data-href="${activeHref}"]`);
+      if (!el) return setSlider((s) => ({ ...s, o: 0 }));
+      setSlider({ x: el.offsetLeft, w: el.offsetWidth, o: 1 });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [activeHref, currentUser, pending.length]);
+
+  useEffect(() => setOpen(false), [pathname]);
+
+  useEffect(() => {
+    const h = headerRef.current?.offsetHeight ?? 0;
+    document.documentElement.style.setProperty("--nav-open-h", open && h ? `${h + 12}px` : "");
+  }, [open]);
+
+  return (
+    <header className="nav" ref={headerRef}>
+      <div className="nav-main">
+      <div className="container">
+        <div className="nav-pill">
+          <Link href="/" className="brand">
+            <Logo height={40} />
+          </Link>
+
+          <nav className="nav-links" aria-label="Main" ref={linksRef} style={{ ["--x" as string]: `${slider.x}px`, ["--w" as string]: `${slider.w}px`, ["--o" as string]: slider.o } as CSSProperties}>
+            <span className="nav-slider" aria-hidden="true" />
+            {links.map((l) => (
+              <Link key={l.href} href={l.href} data-href={l.href} className={`nav-link ${l.href === activeHref ? "active" : ""}`}>
+                {l.label}
+                {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="nav-actions">
+            {currentUser ? (
+              <>
+                <NotificationBell className="notif-desktop" />
+                <span className="user-chip">
+                  <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
+                  {currentUser.username}
+                </span>
+                <Link href="/submit" className="btn btn-primary btn-sm">
+                  + Add Slang
+                </Link>
+                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>
+                  Log out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link href={loginHref} className="btn btn-ghost btn-sm">
+                  Log in
+                </Link>
+                <Link href="/submit" className="btn btn-primary btn-sm">
+                  + Add Slang
+                </Link>
+              </>
+            )}
+          </div>
+
+          <NotificationBell className="notif-mobile" />
+
+          <button className={`menu-toggle ${open ? "open" : ""}`} aria-label="Toggle menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+
+        {logoutConfirm && typeof document !== "undefined" && createPortal(
+          <div className="modal-overlay" onClick={() => setLogoutConfirm(false)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+              <h3>Log out?</h3>
+              <p>You'll need to log back in to submit slang.</p>
+              <div className="modal-actions">
+                <button className="btn btn-ink" onClick={confirmLogout}>Yes, log out</button>
+                <button className="btn btn-ghost" onClick={() => setLogoutConfirm(false)}>Stay</button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+        {open && <div className="nav-backdrop" onClick={() => setOpen(false)} />}
+
+        <div className={`nav-sheet ${open ? "open" : ""}`}>
+          {currentUser && (
+            <div className="user-chip" style={{ border: 0, borderBottom: "1px solid var(--line)", padding: "10px 16px", background: "var(--bg)" }}>
+              <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
+              <span>{currentUser.username}</span>
+            </div>
+          )}
+          {links.map((l) => (
+            <Link key={l.href} href={l.href} className={`nav-link ${l.href === activeHref ? "active" : ""}`}>
+              {l.label}
+              {"badge" in l && l.badge ? <span className="nav-badge">{l.badge}</span> : null}
+            </Link>
+          ))}
+          <div className="sheet-actions">
+            {currentUser ? (
+              <>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
+                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>Log out</button>
+              </>
+            ) : (
+              <>
+                <Link href={loginHref} className="btn btn-ghost btn-sm">Log in</Link>
+                <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      </div>
+    </header>
+  );
+}

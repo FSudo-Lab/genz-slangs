@@ -1,0 +1,126 @@
+"""Tests for authentication, public archive, submissions, and validation rules."""
+
+from fastapi.testclient import TestClient
+from tests.conftest import auth_headers
+
+
+def test_health_and_public_archive_excludes_pending_and_rejected(client: TestClient) -> None:
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"
+
+    archive = client.get("/api/slangs")
+    assert archive.status_code == 200
+    items = archive.json()
+    assert len(items) == 34
+    assert all(item["status"] == "approved" for item in items)
+
+    assert client.get("/api/slangs/rizz").status_code == 200
+    assert client.get("/api/slangs/fanum-tax").status_code == 404
+    assert client.get("/api/slangs/banana-tuesday").status_code == 404
+
+
+def test_signup_login_and_me(client: TestClient) -> None:
+    signup = client.post(
+        "/api/auth/signup",
+        json={"username": "new_genz", "email": "new@genarchives.test", "password": "password123"},
+    )
+    assert signup.status_code == 201
+    body = signup.json()
+    assert body["user"]["role"] == "user"
+    assert body["accessToken"]
+
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {body['accessToken']}"})
+    assert me.status_code == 200
+    assert me.json()["username"] == "new_genz"
+
+    bad = client.post("/api/auth/login", json={"email": "kyla@genarchives.test", "password": "wrong"})
+    assert bad.status_code == 401
+
+
+def test_user_submission_goes_to_pending_and_notifies_author(client: TestClient) -> None:
+    headers = auth_headers(client, "kyla@genarchives.test")
+    resp = client.post(
+        "/api/slangs",
+        headers=headers,
+        json={
+            "word": "Skibidi",
+            "meaning": "Absurd or chaotic internet meme slang used playfully.",
+            "example": "That edit is pure skibidi energy.",
+            "origin": "YouTube Shorts",
+            "category": "Internet",
+        },
+    )
+    assert resp.status_code == 201
+    created = resp.json()
+    assert created["status"] == "pending"
+    assert created["slug"] == "skibidi"
+
+    # Not public yet
+    assert client.get("/api/slangs/skibidi").status_code == 404
+
+    # Duplicate slug blocked even when pending
+    dup = client.post(
+        "/api/slangs",
+        headers=headers,
+        json={
+            "word": "Skibidi!",
+            "meaning": "Another attempt at submitting the same word.",
+            "example": "Skibidi example text.",
+            "category": "Internet",
+        },
+    )
+    assert dup.status_code == 409
+
+    # User gets submitted notification
+    notifs = client.get("/api/notifications", headers=headers)
+    assert notifs.status_code == 200
+    assert notifs.json()["unreadCount"] == 1
+    assert notifs.json()["items"][0]["type"] == "submitted"
+
+
+def test_admin_submission_publishes_directly_without_review_queue(client: TestClient) -> None:
+    admin_headers = auth_headers(client, "admin@genarchives.test")
+    resp = client.post(
+        "/api/slangs",
+        headers=admin_headers,
+        json={
+            "word": "Ermat",
+            "meaning": "Filipino slang for mother, derived from syllable reversal.",
+            "example": "Maganda ang ermats ko.",
+            "origin": "Pinoy street slang",
+            "category": "Pinoy",
+        },
+    )
+    assert resp.status_code == 201
+    created = resp.json()
+    assert created["status"] == "approved"
+    assert created["reviewedAt"] is None
+    assert created["reviewedBy"] is None
+
+    # Live in public archive immediately
+    assert client.get("/api/slangs/ermat").status_code == 200
+
+    # Not in pending review queue
+    pending = client.get("/api/admin/slangs/pending", headers=admin_headers).json()
+    assert all(item["slug"] != "ermat" for item in pending)
+
+    # Admin still gets validation & duplicate checks enforced
+    bad = client.post(
+        "/api/slangs",
+        headers=admin_headers,
+        json={"word": "X", "meaning": "short", "example": "no", "category": "Other"},
+    )
+    assert bad.status_code == 400
+
+    dup = client.post(
+        "/api/slangs",
+        headers=admin_headers,
+        json={
+            "word": "Ermat",
+            "meaning": "Duplicate slang word submission attempt.",
+            "example": "Ermat duplicate test.",
+            "category": "Pinoy",
+        },
+    )
+    assert dup.status_code == 409
