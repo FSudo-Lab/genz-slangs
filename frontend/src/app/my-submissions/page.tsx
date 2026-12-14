@@ -87,9 +87,6 @@ function Content() {
           <h1 className="page-title" style={{ marginBottom: 6 }}>My words</h1>
           <p className="lead">{count("approved") > 0 ? `${formatNumber(totalViews)} views across ${count("approved")} approved words.` : "Track every word you submit."}</p>
         </div>
-        <Link href="/submit" className="btn btn-primary">
-          + Add Slang
-        </Link>
       </div>
 
       {mySubmissions.length > 0 && (

@@ -7,7 +7,7 @@ import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
 import SubmitForm from "@/components/SubmitForm";
 import { useStore } from "@/lib/store";
-import { CATEGORY_MAX, checkCategoryName } from "@/lib/categories";
+import { CATEGORY_MAX, CATEGORY_MIN, checkCategoryName } from "@/lib/categories";
 import { formatNumber, timeAgo } from "@/lib/utils";
 
 type Tab = "words" | "categories";
@@ -52,6 +52,8 @@ function Content() {
   const [newCat, setNewCat] = useState("");
   const [catPage, setCatPage] = useState(0);
   const [addError, setAddError] = useState<string | null>(null);
+  // Confirmation pop-up shown after the name passes validation, before the category is saved.
+  const [confirmingCat, setConfirmingCat] = useState<{ name: string; similar?: string } | null>(null);
   const [renaming, setRenaming] = useState<{ from: string; value: string; error: string | null } | null>(null);
   const [removing, setRemoving] = useState<{ name: string; moveTo: string; error: string | null } | null>(null);
 
@@ -91,10 +93,23 @@ function Content() {
   const renameCheck = renaming ? checkCategoryName(renaming.value, categories, renaming.from) : null;
   const renameSimilar = renameCheck?.ok && renameCheck.similar && renameCheck.name !== renaming?.from ? renameCheck.similar : null;
 
+  // Step 1: validate. Problems show inline and stop here; a valid name opens the confirmation pop-up.
   const submitNewCat = (e: FormEvent) => {
     e.preventDefault();
-    // The button reads "Add anyway" when the name looks like an existing one, so clicking it confirms.
-    const res = addCategory(newCat, !!addCheck?.similar);
+    const check = checkCategoryName(newCat, categories);
+    if (!check.ok) {
+      setAddError(check.error ?? "Couldn't add that category.");
+      return;
+    }
+    setAddError(null);
+    setConfirmingCat({ name: check.name, similar: check.similar });
+  };
+
+  // Step 2: the admin confirmed in the pop-up. The store runs the same checks again before saving.
+  const confirmAddCat = () => {
+    if (!confirmingCat) return;
+    const res = addCategory(confirmingCat.name, !!confirmingCat.similar);
+    setConfirmingCat(null);
     if (res.ok) {
       // Jump to the page the new category lands on (it is added at the end).
       setCatPage(Math.floor(categories.length / CATS_PER_PAGE));
@@ -248,7 +263,7 @@ function Content() {
                 aria-describedby="new-cat-hint"
               />
               <button className="btn btn-ink" type="submit" disabled={!!addCheck?.error}>
-                {addCheck?.similar ? "Add anyway" : "Add"}
+                Add
               </button>
             </div>
             <div id="new-cat-hint" className={`hint ${addError || addCheck?.error ? "bad" : addCheck?.similar ? "warn" : ""}`} aria-live="polite">
@@ -256,7 +271,7 @@ function Content() {
                 {addError ??
                   addCheck?.error ??
                   (addCheck?.similar
-                    ? `Looks a lot like "${addCheck.similar}". If it's really a different category, click Add anyway.`
+                    ? `Looks a lot like "${addCheck.similar}". You'll be asked to confirm before it's added.`
                     : "Names must be unique. Similar names (plurals, typos) are flagged.")}
               </span>
               <span>{newCat.length}/{CATEGORY_MAX}</span>
@@ -387,6 +402,37 @@ function Content() {
                 }}
               >
                 Yes, delete
+              </button>
+            </div>
+          </div>
+        </div>,
+      )}
+
+      {confirmingCat && modal(
+        <div className="modal-backdrop" onClick={() => setConfirmingCat(null)}>
+          <div
+            className="modal cat-confirm"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape") setConfirmingCat(null); }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cat-confirm-title"
+          >
+            <h3 id="cat-confirm-title">Add “{confirmingCat.name}”?</h3>
+            <p>It will appear right away in the category filters and in the submit and edit forms.</p>
+            <ul className="cat-confirm-checks" aria-label="Validation">
+              <li className="ok">Name is {CATEGORY_MIN}–{CATEGORY_MAX} characters and uses allowed characters</li>
+              <li className="ok">Not a duplicate of an existing category</li>
+              {confirmingCat.similar ? (
+                <li className="warn">Looks a lot like “{confirmingCat.similar}”. Only add it if it&apos;s really a different category.</li>
+              ) : (
+                <li className="ok">Not similar to an existing category</li>
+              )}
+            </ul>
+            <div className="modal-actions">
+              <button className="btn btn-ghost btn-sm" onClick={() => setConfirmingCat(null)}>Cancel</button>
+              <button className="btn btn-ink btn-sm" autoFocus onClick={confirmAddCat}>
+                {confirmingCat.similar ? "Add anyway" : "Yes, add"}
               </button>
             </div>
           </div>

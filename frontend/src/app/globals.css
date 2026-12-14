@@ -1091,3 +1091,10 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .am-size-guide b { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
 .am-size-guide strong { color: var(--ink); font-family: var(--mono); font-weight: 600; }
 .am-size-guide-note { margin-top: 2px; }
+/* Word Library: confirm before adding a category (GA-16 revision) */
+.cat-confirm-checks { list-style: none; display: grid; gap: 8px; margin: 0 0 18px; }
+.cat-confirm-checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 0.9rem; color: var(--ink); }
+.cat-confirm-checks li::before { flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; font-size: 0.72rem; font-weight: 700; }
+.cat-confirm-checks li.ok::before { content: "✓"; border: 1px solid var(--good); color: var(--good); background: var(--good-soft); }
+.cat-confirm-checks li.warn::before { content: "!"; border: 1px solid var(--caution, #9a6a12); color: var(--caution, #9a6a12); background: var(--caution-soft, #f3e6c8); }
+.cat-confirm-checks li.warn { color: var(--caution, #9a6a12); font-weight: 600; }
