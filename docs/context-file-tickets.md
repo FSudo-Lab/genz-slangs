@@ -99,3 +99,107 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - Words per page is fixed at 12.
 - The page is remembered in session storage only, so it resets in a new tab or session. Page numbers are not in the URL, so a link cannot point to a specific page.
 - Physical-device checks were not run.
+
+## GA-07 — Admin Ads Manager: fixed ad slot sizes
+
+- Priority: Medium. Type: Improvement. Role: Admin.
+- Ticket branch: `feature/GA-07-Admin-Ads-Manager`. Base: `development` at `819c54e`, merged into the branch at `04d6cf4`.
+- Evidence: Admins could resize ad banners in the Ad Manager (drag handles on the preview, width/height fields, size presets, and a size per ad). Ads should follow the slot's given size instead. No size has been agreed with advertisers, so the sizes only need to be clearly visible.
+
+### Implementation
+
+- Removed all resizing: the preview's drag handles, the Dimensions section (width, height, presets), and the per-ad size dropdown in the New Ad form and the ad editor.
+- Each slot now has one fixed size, defined in `slotSize()` in `adZones.ts`:
+  - Wide slots (home, archive top and bottom, Top 10, word pages): **970 × 250** billboard.
+  - Archive side slot: **300 × 250** medium rectangle.
+- Decision: 970 × 250 replaces the old 728 × 90 because it stays readable on phones. Wide slots keep their shape as the screen narrows (about 345 × 89 at 375 px), where 728 × 90 shrank to about 43 px tall.
+- Uploaded pictures and videos fill the slot box and are fitted with `object-fit: contain`, so they are never stretched or cropped. A picture of a different shape gets space around it.
+- Placeholders keep a 116 px minimum height on phones so the "Put Your Ad Here" text stays readable.
+- The ad editor shows an "Upload at the slot size" guide with both sizes. The upload box, the slot panel, the "Where it shows" list and the preview outlines show each slot's size.
+- Older saved ads keep their `size`, `customW` and `customH` values so they still load, but those values are now ignored. The publish check no longer validates width and height.
+- Fixed two layout issues the new sizes exposed: the archive side column is now 300 px wide on desktop (it had shrunk to about 200 px), and on phones the archive column takes the screen width so a placeholder can't push the page wider than the screen.
+
+### Files changed
+
+- `frontend/src/lib/adZones.ts` adds `SlotSize`, `WIDE_SLOT`, `SIDE_SLOT`, `slotSize()` and `sizeLabel()`.
+- `frontend/src/components/AdSlot.tsx` sizes every slot from `slotSize()` and ignores the old per-ad size fields.
+- `frontend/src/app/admin/ads/page.tsx` removes the resize handles, dimension controls and size dropdowns, and adds the size guide and slot sizes in the UI.
+- `frontend/src/lib/adValidation.ts` drops the width and height checks.
+- `frontend/src/lib/types.ts` marks `customW` and `customH` as deprecated.
+- `frontend/src/app/globals.css` makes ad slots keep their shape (`aspect-ratio`), fits media with `contain`, adds the size guide styles, and fixes the archive side column width and phone layout.
+- `docs/context-file-tickets.md` records this change.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser at 1280 × 800: the Ad Manager has no resize handles, no Dimensions section and no size dropdowns; the size guide shows both sizes.
+- Uploaded a 400 × 400 picture, placed the ad in Home Below Hero and Archive Side Banner, and published. The home slot rendered at 970 × 250 and the side slot at 300 × 250, with the picture fitted inside each (`object-fit: contain`) and the link working.
+- Archive at 1280 px: top slot 970 × 250, bottom slot 828 × 213 (narrower column, same shape), side slot 300 × 250.
+- Phone at 375 px: no horizontal overflow on the home, archive, Top 10 and word pages. The home slot with a picture is 342 × 88; placeholders are 342 × 116.
+
+### Pending
+
+- The 970 × 250 and 300 × 250 sizes are a starting point until sizes are agreed with advertisers. Changing them only needs `WIDE_SLOT` and `SIDE_SLOT` in `adZones.ts`.
+- Physical-device checks were not run.
+
+## GA-16 — Implement Category Management in Word Library (revision: confirm before adding a category)
+
+- Priority: Medium. Type: Revision. Role: Admin.
+- Ticket branch: `feature/GA-16-Implement-Category-Management-in-Word-Library`. Base: `development` at `819c54e`, merged into the branch for this revision.
+- Evidence: The Word Library's **Add** button saved a new category straight away. The revision asks for a validation pop-up before the category is added.
+
+### Implementation
+
+- Clicking **Add** now validates the name first, using the same rules as before (`checkCategoryName` in `lib/categories.ts`).
+  - Empty, too short, too long, invalid characters, the reserved name "All", or a duplicate (ignoring case, spaces and punctuation): the error shows under the field and no pop-up opens. Duplicates and invalid names keep the button disabled while typing, as before.
+  - A valid name opens a pop-up: **Add “Name”?** It lists the checks that passed (length and characters, not a duplicate, not similar) and explains the category will appear right away in the filters and the submit and edit forms.
+- A similar name (plural or one letter off, for example "Vibe" vs "Vibes") shows a warning line in the pop-up, and the confirm button reads **Add anyway**. Otherwise it reads **Yes, add**. The live hint under the field now says the admin will be asked to confirm.
+- **Cancel**, a click on the backdrop, or **Escape** closes the pop-up without adding anything and keeps the typed name. Confirming adds the category, clears the field, jumps to the page where it lands, and shows the success message. The store runs the same checks again on save.
+
+### Files changed
+
+- `frontend/src/app/admin/library/page.tsx` splits adding into validate (`submitNewCat`) and confirm (`confirmAddCat`) and adds the pop-up.
+- `frontend/src/app/globals.css` adds the pop-up checklist styles (`.cat-confirm-checks`).
+- `docs/context-file-tickets.md` records the revision.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser as admin:
+  - A blank name showed "Enter a category name." and no pop-up.
+  - "Food" opened the pop-up with three passed checks and **Yes, add**. Cancel closed it, left the list unchanged, and kept "Food" in the field. Confirming added Food, cleared the field and showed "Category "Food" added."
+  - "Vibe" showed the similar-name hint, then a pop-up with the warning and **Add anyway**. Escape closed it without adding.
+  - "vibes" kept the Add button disabled with ""Vibes" already exists."
+- No database, API, or dependency changes.
+
+### Pending
+
+- The pop-up was checked in the narrow browser pane. Physical-device checks were not run.
+
+## GA-27 — Remove Duplicate Add Slang Button in My Words
+
+- Priority: Low. Type: UI Improvement. Role: Registered User.
+- Ticket branch: `task/GA-27-Remove-Duplicate-Add-Slang-Button-in-My-Words`. Base: `feature/GA-16-Implement-Category-Management-in-Word-Library` at `a7a2300` (includes `development` at `819c54e`).
+- Evidence: The My Words page had a **+ Add Slang** button in its title section, even though the same button is already in the header.
+
+### Implementation
+
+- Removed the **+ Add Slang** link from the My Words title section. The header's **+ Add Slang** stays: in the navbar on desktop and in the menu on phones.
+- Kept the **Submit your first word** button in the empty state. It only shows for users with no submissions and is a first-time prompt, not the duplicate.
+- The title section keeps the existing `.section-head` layout, so the title and summary line stay left-aligned with the hairline rule below.
+
+### Files changed
+
+- `frontend/src/app/my-submissions/page.tsx` removes the duplicate link.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser at 1280 × 800 as `kyla@genarchives.test`: the title section has no buttons; the only visible **+ Add Slang** is in the header, and clicking it opens `/submit`.
+- Browser at 375 × 812: no Add Slang button in the page, no horizontal overflow, and the menu's **+ Add Slang** opens `/submit`.
+- No database, API, or dependency changes.
+
+### Pending
+
+- This branch was created from the GA-16 branch, so its PR also shows the GA-16 category pop-up until GA-16 is merged into `development`.
