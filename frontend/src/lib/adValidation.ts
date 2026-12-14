@@ -24,8 +24,6 @@ export function validateForPublish(ads: Ad[], placements: Record<string, string[
     const creatives = ad.creatives ?? [];
 
     if (!ad.name.trim()) add("error", "Give this ad a name.");
-    if (ad.customW !== undefined && (ad.customW < 80 || ad.customW > 1200)) add("error", "Width must be between 80 and 1200 px.");
-    if (ad.customH !== undefined && (ad.customH < 30 || ad.customH > 600)) add("error", "Height must be between 30 and 600 px.");
 
     if (ad.durationDays && !parseLocalDate(ad.startsAt)) add("error", "Pick a start date for the run dates.");
 

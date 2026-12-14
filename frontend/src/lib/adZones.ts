@@ -78,7 +78,31 @@ export function getZone(key: string): AdZone | undefined {
   return AD_ZONES.find((z) => z.key === key);
 }
 
-/** Every slot is always on the page. With no live ad it shows the "Put Your Ad Here" placeholder at this size. */
+/**
+ * Every slot has one fixed size. Ads are not resized per ad: an uploaded picture is fitted
+ * into its slot without stretching or cropping. No size is agreed with advertisers yet, so
+ * these are standard IAB sizes picked to stay readable:
+ * - Wide slots use the 970 × 250 billboard. It scales down evenly on phones (about 345 × 89 at 375 px),
+ *   where the old 728 × 90 shrank to about 43 px tall and was hard to see.
+ * - The archive side slot uses the 300 × 250 medium rectangle.
+ */
+export interface SlotSize {
+  w: number;
+  h: number;
+  name: string;
+}
+
+export const WIDE_SLOT: SlotSize = { w: 970, h: 250, name: "Wide banner" };
+export const SIDE_SLOT: SlotSize = { w: 300, h: 250, name: "Side rectangle" };
+
+export function slotSize(zoneKey: string): SlotSize {
+  return zoneKey === "archive:sidebar" ? SIDE_SLOT : WIDE_SLOT;
+}
+
+/** "970 × 250" */
+export const sizeLabel = (size: SlotSize) => `${size.w} × ${size.h}`;
+
+/** Kept for older callers: the AdSize a slot's placeholder corresponds to. */
 export function defaultSlotSize(zoneKey: string): AdSize {
   return zoneKey === "archive:sidebar" ? "rectangle" : "leaderboard";
 }

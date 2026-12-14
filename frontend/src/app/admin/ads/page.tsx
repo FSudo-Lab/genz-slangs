@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/lib/store";
-import type { Ad, AdCreative, AdMedia, AdSize } from "@/lib/types";
+import type { Ad, AdCreative, AdMedia } from "@/lib/types";
 import { saveAdMedia, useAdMediaUrl } from "@/lib/adMedia";
 import { adRunStatus, adWindow, todayISO } from "@/lib/adSchedule";
-import { AD_ZONES, getZone } from "@/lib/adZones";
+import { AD_ZONES, SIDE_SLOT, WIDE_SLOT, getZone, sizeLabel, slotSize } from "@/lib/adZones";
 import { toSafeUrl } from "@/lib/utils";
 import { validateForPublish, type PublishIssue } from "@/lib/adValidation";
 import type { PageId } from "@/lib/adZones";
@@ -96,27 +96,11 @@ const PHONE_BEZEL = 8; // px, must match .iframe-stage--mobile in globals.css
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 // ── Constants ──────────────────────────────────────────────────────────────
-const SIZE_OPTS: AdSize[] = ["leaderboard", "rectangle", "banner"];
-const SIZE_LABELS: Record<AdSize, string> = {
-  leaderboard: "Leaderboard (728×90)",
-  rectangle:   "Rectangle (300×250)",
-  banner:      "Banner (468×60)",
-};
 const PAGES: { id: PageId; label: string; url: string }[] = [
   { id: "home",        label: "Home",    url: "genzarchives.ph/" },
   { id: "archive",     label: "Archive", url: "genzarchives.ph/archive" },
   { id: "word",        label: "Word",    url: "genzarchives.ph/word/…" },
   { id: "leaderboard", label: "Top 10",  url: "genzarchives.ph/leaderboard" },
-];
-const SIZE_DEFAULTS: Record<AdSize, { w: number; h: number }> = {
-  leaderboard: { w: 728, h: 90 },
-  rectangle:   { w: 300, h: 250 },
-  banner:      { w: 468, h: 60 },
-};
-const SIZE_PRESETS = [
-  { label: "728×90",  w: 728, h: 90 },
-  { label: "468×60",  w: 468, h: 60 },
-  { label: "300×250", w: 300, h: 250 },
 ];
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -140,17 +124,6 @@ interface PlacedRect {
   height: number;
 }
 
-type ResizeDir = "e" | "s" | "se";
-
-interface ResizeState {
-  zoneKey: string;
-  dir: ResizeDir;
-  startMouseX: number;
-  startMouseY: number;
-  startW: number;
-  startH: number;
-}
-
 // ── PagePreview ────────────────────────────────────────────────────────────
 interface PagePreviewProps {
   page: PageId;
@@ -162,14 +135,13 @@ interface PagePreviewProps {
   highlightSlots: boolean;
   selectedZoneKey: string | null;
   onRemove: (zoneKey: string) => void;
-  onResizeCommit: (zoneKey: string, w: number, h: number) => void;
   onZoneClick: (zoneKey: string) => void;
 }
 
 function PagePreview({
   page, wordSlug, adPlacements, ads, reloadKey,
   viewport, highlightSlots, selectedZoneKey,
-  onRemove, onResizeCommit, onZoneClick,
+  onRemove, onZoneClick,
 }: PagePreviewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -178,11 +150,6 @@ function PagePreview({
   const [placedRects, setPlacedRects] = useState<PlacedRect[]>([]);
   const [iframeNaturalHeight, setIframeNaturalHeight] = useState(1200);
   const [scale, setScale] = useState(0.5);
-  const [resizingZone, setResizingZone] = useState<string | null>(null);
-  const [liveSize, setLiveSize] = useState<{ w: number; h: number } | null>(null);
-  const [committedSize, setCommittedSize] = useState<{ zoneKey: string; w: number; h: number } | null>(null);
-  const liveSizeRef = useRef<{ w: number; h: number } | null>(null);
-  const resizingRef = useRef<ResizeState | null>(null);
   const scaleRef = useRef(scale);
 
   const iframeWidth = viewport === "mobile" ? 375 : 1280;
@@ -250,7 +217,6 @@ function PagePreview({
           });
         }
         setPlacedRects(placed);
-        setCommittedSize(null);
       } catch { /* cross-origin safety */ }
     }, 900);
   }, [page, adPlacements, viewport]);
@@ -258,7 +224,6 @@ function PagePreview({
   useEffect(() => {
     setOverlayZones([]);
     setPlacedRects([]);
-    setCommittedSize(null);
   }, [page]);
 
   useEffect(() => { setOverlayZones([]); }, [reloadKey]);
@@ -270,49 +235,6 @@ function PagePreview({
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [measure]);
-
-  const startResize = useCallback((e: React.MouseEvent, pr: PlacedRect, dir: ResizeDir) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const naturalW = pr.width / scaleRef.current;
-    const naturalH = pr.height / scaleRef.current;
-    const state: ResizeState = { zoneKey: pr.zoneKey, dir, startMouseX: e.clientX, startMouseY: e.clientY, startW: naturalW, startH: naturalH };
-    resizingRef.current = state;
-    liveSizeRef.current = { w: naturalW, h: naturalH };
-    setResizingZone(pr.zoneKey);
-    setLiveSize({ w: naturalW, h: naturalH });
-
-    const onMove = (me: MouseEvent) => {
-      const r = resizingRef.current;
-      if (!r) return;
-      const s = scaleRef.current;
-      const dx = (me.clientX - r.startMouseX) / s;
-      const dy = (me.clientY - r.startMouseY) / s;
-      const newW = r.dir === "s" ? r.startW : Math.max(80, r.startW + dx);
-      const newH = r.dir === "e" ? r.startH : Math.max(30, r.startH + dy);
-      liveSizeRef.current = { w: newW, h: newH };
-      setLiveSize({ w: newW, h: newH });
-    };
-
-    const onUp = () => {
-      const r = resizingRef.current;
-      if (r && liveSizeRef.current) {
-        const cw = Math.round(liveSizeRef.current.w);
-        const ch = Math.round(liveSizeRef.current.h);
-        setCommittedSize({ zoneKey: r.zoneKey, w: cw, h: ch });
-        onResizeCommit(r.zoneKey, cw, ch);
-      }
-      resizingRef.current = null;
-      liveSizeRef.current = null;
-      setResizingZone(null);
-      setLiveSize(null);
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-    };
-
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  }, [onResizeCommit]);
 
   return (
     <div ref={stageRef} className={`iframe-stage${viewport === "mobile" ? " iframe-stage--mobile" : ""}`}>
@@ -358,31 +280,24 @@ function PagePreview({
             </div>
           ))}
 
-        {/* Placed-ad rects with resize handles */}
+        {/* Placed-ad outlines (slots have a fixed size, so there is nothing to resize) */}
         {placedRects.map((pr) => {
           const placedAd = ads.find((a) => a.id === pr.adId);
           const zone = AD_ZONES.find((z) => z.key === pr.zoneKey);
           if (!placedAd || !zone) return null;
-          const ls = resizingZone === pr.zoneKey ? liveSize : null;
-          const cs = committedSize?.zoneKey === pr.zoneKey ? committedSize : null;
-          const dispW = ls ? ls.w * scale : (cs ? cs.w * scale : pr.width);
-          const dispH = ls ? ls.h * scale : (cs ? cs.h * scale : pr.height);
           const isSelected = selectedZoneKey === pr.zoneKey;
           return (
             <div
               key={pr.zoneKey}
               className={`placed-ad-rect placed-ad-rect--${zone.risk}${isSelected ? " placed-ad-rect--selected" : ""}`}
-              style={{ top: pr.top, left: pr.left, width: dispW, height: dispH }}
+              style={{ top: pr.top, left: pr.left, width: pr.width, height: pr.height }}
               onClick={(e) => { e.stopPropagation(); onZoneClick(pr.zoneKey); }}
             >
               <div className="placed-ad-rect__label">
                 <span className="placed-ad-rect__name">{placedAd.name}{pr.count > 1 ? ` +${pr.count - 1}` : ""}</span>
-                {(ls || cs) && <span className="placed-ad-rect__dims">{Math.round((ls ?? cs)!.w)}×{Math.round((ls ?? cs)!.h)}</span>}
+                <span className="placed-ad-rect__dims">{sizeLabel(slotSize(pr.zoneKey))}</span>
                 <button className="placed-ad-rect__remove" onClick={(e) => { e.stopPropagation(); onRemove(pr.zoneKey); }} title="Remove">✕</button>
               </div>
-              {!zone.heightOnly && <div className="resize-handle resize-handle--e" onMouseDown={(e) => startResize(e, pr, "e")} />}
-              <div className="resize-handle resize-handle--s" onMouseDown={(e) => startResize(e, pr, "s")} />
-              {!zone.heightOnly && <div className="resize-handle resize-handle--se" onMouseDown={(e) => startResize(e, pr, "se")} />}
             </div>
           );
         })}
@@ -439,7 +354,6 @@ export default function AdminAdsPage() {
 
   const [page, setPage] = useState<PageId>("home");
   const [newName, setNewName] = useState("");
-  const [newSize, setNewSize] = useState<AdSize>("leaderboard");
   const [dangerId, setDangerId] = useState<string | null>(null);
   const [dangerZone, setDangerZone] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -465,14 +379,6 @@ export default function AdminAdsPage() {
   }, []);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
-
-  // Resizing on the canvas sizes every ad that rotates in that slot, so the slot stays one size.
-  const handleResizeCommit = useCallback((zoneKey: string, w: number, h: number) => {
-    const ids = adPlacements[zoneKey] ?? [];
-    if (ids.length === 0) return;
-    for (const id of ids) updateAd(id, { customW: w, customH: h });
-    reload();
-  }, [adPlacements, updateAd, reload]);
 
   // Pictures live on the ad; always read the latest ad from the store so quick edits don't overwrite each other.
   const adsRef = useRef(ads);
@@ -574,9 +480,9 @@ export default function AdminAdsPage() {
 
   const handleCreate = () => {
     if (!newName.trim()) return;
-    const id = createAd(newName, newSize);
+    // Ads have no size of their own any more: each slot decides it.
+    const id = createAd(newName, "leaderboard");
     setNewName("");
-    setNewSize("leaderboard");
     setShowCreator(false);
     // Jump straight to the editor so the creative, link and dates can be filled in.
     setSelectedZoneKey(null);
@@ -628,15 +534,6 @@ export default function AdminAdsPage() {
     setMobileTab("inspector");
     const zone = getZone(zoneKey);
     if (zone && zone.page !== page) setPage(zone.page as PageId);
-  };
-
-  const handleDimChange = (ad: Ad, field: "w" | "h", val: number) => {
-    const curW = ad.customW ?? SIZE_DEFAULTS[ad.size].w;
-    const curH = ad.customH ?? SIZE_DEFAULTS[ad.size].h;
-    if (!Number.isFinite(val)) return;
-    if (field === "w") updateAd(ad.id, { customW: Math.max(80, Math.min(1200, val)), customH: curH });
-    else updateAd(ad.id, { customW: curW, customH: Math.max(30, Math.min(600, val)) });
-    reload();
   };
 
   const applySample = (adId: string, creativeId: string, key: keyof typeof SAMPLE_CREATIVES) => {
@@ -746,9 +643,6 @@ export default function AdminAdsPage() {
                   onKeyDown={(e) => e.key === "Enter" && handleCreate()}
                   autoFocus
                 />
-                <select className="am-select" value={newSize} onChange={(e) => setNewSize(e.target.value as AdSize)}>
-                  {SIZE_OPTS.map((s) => <option key={s} value={s}>{SIZE_LABELS[s]}</option>)}
-                </select>
                 <button className="btn btn-primary btn-sm" onClick={handleCreate} disabled={!newName.trim()}>
                   + Add to Library
                 </button>
@@ -793,8 +687,7 @@ export default function AdminAdsPage() {
                           </span>
                         </span>
                         <span className="am-lib-meta">
-                          {(ad.customW ?? SIZE_DEFAULTS[ad.size].w)}×{(ad.customH ?? SIZE_DEFAULTS[ad.size].h)}px
-                          {placedCount > 0 && <span className="am-lib-placed"> · {placedCount} slot{placedCount === 1 ? "" : "s"}</span>}
+                          {placedCount > 0 ? <span className="am-lib-placed">{placedCount} slot{placedCount === 1 ? "" : "s"}</span> : "Not placed yet"}
                           {!(ad.creatives ?? []).some((c) => c.media) && <span className="am-lib-placed"> · no picture</span>}
                           {(ad.creatives ?? []).length > 1 && <span className="am-lib-placed"> · {(ad.creatives ?? []).length} pictures</span>}
                         </span>
@@ -881,7 +774,6 @@ export default function AdminAdsPage() {
               highlightSlots={highlightSlots}
               selectedZoneKey={selectedZoneKey}
               onRemove={handleRemove}
-              onResizeCommit={handleResizeCommit}
               onZoneClick={handleZoneClick}
             />
           </div>
@@ -904,7 +796,7 @@ export default function AdminAdsPage() {
                 <div className="am-inspector-body">
 
                   <div>
-                    <label className="am-inspector-label" htmlFor="am-ad-name">Name &amp; size</label>
+                    <label className="am-inspector-label" htmlFor="am-ad-name">Name</label>
                     <input
                       id="am-ad-name"
                       className="am-input"
@@ -913,14 +805,6 @@ export default function AdminAdsPage() {
                       onChange={(e) => updateAd(editAd.id, { name: e.target.value })}
                       placeholder="Ad name"
                     />
-                    <select
-                      className="am-select"
-                      style={{ marginTop: 6 }}
-                      value={editAd.size}
-                      onChange={(e) => updateAd(editAd.id, { size: e.target.value as AdSize, customW: undefined, customH: undefined })}
-                    >
-                      {SIZE_OPTS.map((s) => <option key={s} value={s}>{SIZE_LABELS[s]}</option>)}
-                    </select>
                     <div className="am-inspector-row" style={{ marginTop: 8 }}>
                       <span className="am-inspector-hint">{editAd.active ? "Switched on" : "Paused: never shows"}</span>
                       <button
@@ -936,6 +820,12 @@ export default function AdminAdsPage() {
                   <div className="am-inspector-section">
                     <div className="am-inspector-label">Pictures in this ad ({(editAd.creatives ?? []).length})</div>
                     <p className="am-url-hint" style={{ marginTop: 4 }}>Add as many as you like. Each one has its own link, and visitors see a different picture each time they refresh.</p>
+                    <div className="am-size-guide" role="note">
+                      <b>Upload at the slot size</b>
+                      <span>{WIDE_SLOT.name}: <strong>{sizeLabel(WIDE_SLOT)} px</strong> (home, archive top/bottom, Top 10, word pages)</span>
+                      <span>{SIDE_SLOT.name}: <strong>{sizeLabel(SIDE_SLOT)} px</strong> (archive side)</span>
+                      <span className="am-size-guide-note">Sizes are fixed. Pictures are fitted to each slot without stretching or cropping.</span>
+                    </div>
                     <div className="am-creatives">
                       {(editAd.creatives ?? []).map((c, i) => (
                         <div key={c.id} className="am-creative">
@@ -955,7 +845,7 @@ export default function AdminAdsPage() {
                           ) : (
                             <label className="am-upload-label">
                               Upload image, GIF or video
-                              <div className="am-upload-sub">PNG, JPG, GIF, SVG, MP4, WebM · max 10 MB</div>
+                              <div className="am-upload-sub">PNG, JPG, GIF, SVG, MP4, WebM · max 10 MB · best at {sizeLabel(WIDE_SLOT)} or {sizeLabel(SIDE_SLOT)} px</div>
                               <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => handleFileChange(editAd.id, c.id, e)} />
                             </label>
                           )}
@@ -1047,31 +937,6 @@ export default function AdminAdsPage() {
                     )}
                   </div>
 
-                  {/* Dimensions */}
-                  <div className="am-inspector-section">
-                    <div className="am-inspector-label">Dimensions</div>
-                    <div className="am-dim-grid" style={{ marginTop: 8 }}>
-                      <div>
-                        <label className="am-dim-label" htmlFor="am-ad-w">Width (px)</label>
-                        <input id="am-ad-w" type="number" inputMode="numeric" className="am-dim-input" min={80} max={1200}
-                          value={editAd.customW ?? SIZE_DEFAULTS[editAd.size].w}
-                          onChange={(e) => handleDimChange(editAd, "w", Number(e.target.value))} />
-                      </div>
-                      <div>
-                        <label className="am-dim-label" htmlFor="am-ad-h">Height (px)</label>
-                        <input id="am-ad-h" type="number" inputMode="numeric" className="am-dim-input" min={30} max={600}
-                          value={editAd.customH ?? SIZE_DEFAULTS[editAd.size].h}
-                          onChange={(e) => handleDimChange(editAd, "h", Number(e.target.value))} />
-                      </div>
-                    </div>
-                    <div className="am-preset-pills" style={{ marginTop: 8 }}>
-                      {SIZE_PRESETS.map((p) => (
-                        <button key={p.label} className="am-preset-pill"
-                          onClick={() => { updateAd(editAd.id, { customW: p.w, customH: p.h }); reload(); }}>{p.label}</button>
-                      ))}
-                    </div>
-                  </div>
-
                   {/* Placement */}
                   <div className="am-inspector-section">
                     <div className="am-inspector-label">Where it shows</div>
@@ -1088,7 +953,7 @@ export default function AdminAdsPage() {
                                 className="am-placed-go"
                                 onClick={() => { setSelectedAdId(null); setSelectedZoneKey(zk); setPage(z.page as PageId); }}
                               >
-                                <span className="am-placed-page">{PAGES.find((p) => p.id === z.page)?.label}</span>
+                                <span className="am-placed-page">{PAGES.find((p) => p.id === z.page)?.label} · {sizeLabel(slotSize(z.key))}</span>
                                 {z.label}
                               </button>
                               <button
@@ -1140,7 +1005,7 @@ export default function AdminAdsPage() {
               <>
                 <div className={`am-inspector-header ${zoneAds.length ? "am-inspector-header--filled" : "am-inspector-header--empty"}`}>
                   <div>
-                    <div className="am-inspector-sublabel">{PAGES.find((p) => p.id === selZone.page)?.label} · {zoneAds.length ? "Slot" : "Empty slot"}</div>
+                    <div className="am-inspector-sublabel">{PAGES.find((p) => p.id === selZone.page)?.label} · {zoneAds.length ? "Slot" : "Empty slot"} · {sizeLabel(slotSize(selZone.key))} px</div>
                     <div className="am-inspector-title">{selZone.label}</div>
                   </div>
                   <button className="am-deselect-btn" onClick={closeInspector} aria-label="Close"><IconX /></button>
@@ -1190,7 +1055,7 @@ export default function AdminAdsPage() {
                           <button key={ad.id} className="am-assign-card" onClick={() => placeWithChecks(selZone.key, ad.id)}>
                             <div>
                               <div style={{ fontWeight: 600, fontSize: "0.82rem" }}>{ad.name}</div>
-                              <div style={{ fontSize: "0.72rem", color: "var(--ink)" }}>{ad.customW ?? SIZE_DEFAULTS[ad.size].w}×{ad.customH ?? SIZE_DEFAULTS[ad.size].h}px</div>
+                              <div style={{ fontSize: "0.72rem", color: "var(--ink)" }}>Shown at {sizeLabel(slotSize(selZone.key))} px</div>
                             </div>
                             <span className="am-assign-place-btn">Place</span>
                           </button>

@@ -682,7 +682,7 @@ html:has(.modal-overlay, .modal-backdrop, .am-modal-bg) body { overflow: hidden;
 .ad-wrap { display: flex; justify-content: center; padding: 28px 0; }
 .ad-slot {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  width: 100%; max-width: var(--ad-w, 728px); height: var(--ad-h, 90px); margin: 0 auto; padding: 14px 18px;
+  width: 100%; max-width: var(--ad-w, 970px); aspect-ratio: var(--ad-ratio, 97 / 25); height: auto; margin: 0 auto; padding: 14px 18px;
   background: var(--paper); color: var(--ink); border: 1px dashed var(--line-strong); border-radius: 0;
   text-align: center; overflow: hidden;
 }
@@ -699,11 +699,11 @@ html:has(.modal-overlay, .modal-backdrop, .am-modal-bg) body { overflow: hidden;
 /* archive: results + optional right sidebar ad */
 .archive-body { display: flex; align-items: flex-start; gap: 24px; }
 .archive-main { flex: 1; min-width: 0; }
-.archive-sidebar { flex-shrink: 0; max-width: 310px; min-width: 160px; min-height: 180px; }
+.archive-sidebar { flex: 0 0 300px; width: 300px; max-width: 310px; min-width: 160px; min-height: 180px; }
 .archive-sidebar:not(:has(.ad-slot)) { display: none; }
 body.in-iframe .archive-sidebar:not(:has(.ad-slot)) { display: flex; align-items: center; justify-content: center; width: 200px; border: 1px dashed var(--line); }
 body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side banner"; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
-@media (max-width: 900px) { .archive-body { flex-direction: column; } .archive-sidebar { position: static; max-width: none; width: 100%; } }
+@media (max-width: 900px) { .archive-body { flex-direction: column; align-items: stretch; } .archive-main { width: 100%; } .archive-sidebar { position: static; flex: none; max-width: none; width: 100%; } }
 
 /* ---------- Ad Manager layout ---------- */
 .ad-manager { width: min(1840px, 96vw); margin: 0 auto; padding: 20px 0 60px; color: var(--ink); }
@@ -1083,3 +1083,11 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
   .arch-pager .lib-pager-info { width: 100%; text-align: center; }
   .arch-pager .lib-pager-btns { justify-content: center; }
 }
+
+/* GA-07: fixed slot sizes (no per-ad resizing) */
+.ad-slot:not(.ad-slot--has-media) { min-height: 116px; } /* placeholder text stays readable on narrow phones */
+.ad-slot--has-media img, .ad-slot--has-media video { width: 100%; height: 100%; object-fit: contain; }
+.am-size-guide { display: grid; gap: 3px; margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--bg); font-size: 0.78rem; color: var(--muted); }
+.am-size-guide b { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); }
+.am-size-guide strong { color: var(--ink); font-family: var(--mono); font-weight: 600; }
+.am-size-guide-note { margin-top: 2px; }
