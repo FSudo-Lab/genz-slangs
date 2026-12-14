@@ -19,9 +19,11 @@ export default function Navbar() {
     if (pathname.startsWith("/admin") || pathname.startsWith("/my-submissions")) router.replace("/");
   };
   const [open, setOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const linksRef = useRef<HTMLElement | null>(null);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
   const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
 
   const links = [
@@ -58,7 +60,26 @@ export default function Navbar() {
     return () => window.removeEventListener("resize", measure);
   }, [activeHref, currentUser, pending.length]);
 
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    setOpen(false);
+    setUserMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setUserMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [userMenuOpen]);
 
   useEffect(() => {
     const h = headerRef.current?.offsetHeight ?? 0;
@@ -87,17 +108,62 @@ export default function Navbar() {
           <div className="nav-actions">
             {currentUser ? (
               <>
-                <NotificationBell className="notif-desktop" />
-                <span className="user-chip">
-                  <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
-                  {currentUser.username}
-                </span>
+                <div className="user-menu" ref={userMenuRef}>
+                  <button
+                    type="button"
+                    className="user-chip user-chip-btn"
+                    aria-haspopup="menu"
+                    aria-expanded={userMenuOpen}
+                    aria-controls="user-dropdown-menu"
+                    onClick={() => setUserMenuOpen((v) => !v)}
+                  >
+                    <span className="avatar">{currentUser.username[0].toUpperCase()}</span>
+                    <span className="user-chip-name">{currentUser.username}</span>
+                    <svg
+                      className="user-chip-chev"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="square"
+                      aria-hidden="true"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+
+                  {userMenuOpen && (
+                    <div id="user-dropdown-menu" className="user-dropdown" role="menu" aria-label="Account menu">
+                      <div className="user-dropdown-head">
+                        <span className="user-dropdown-role">{currentUser.role === "admin" ? "Admin" : "Member"}</span>
+                        <strong className="user-dropdown-name">{currentUser.username}</strong>
+                        <span className="user-dropdown-email">{currentUser.email}</span>
+                      </div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="user-dropdown-item danger"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          setLogoutConfirm(true);
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden="true">
+                          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                          <path d="m16 17 5-5-5-5" />
+                          <path d="M21 12H9" />
+                        </svg>
+                        Log out
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <Link href="/submit" className="btn btn-primary btn-sm">
                   + Add Slang
                 </Link>
-                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>
-                  Log out
-                </button>
+                <NotificationBell className="notif-desktop" />
               </>
             ) : (
               <>
@@ -153,7 +219,15 @@ export default function Navbar() {
             {currentUser ? (
               <>
                 <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
-                <button className="btn btn-ghost btn-sm" onClick={() => setLogoutConfirm(true)}>Log out</button>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setOpen(false);
+                    setLogoutConfirm(true);
+                  }}
+                >
+                  Log out
+                </button>
               </>
             ) : (
               <>
