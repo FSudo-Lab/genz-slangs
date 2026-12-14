@@ -96,11 +96,7 @@ create policy profiles_update_own
   using (id = auth.uid() or public.is_admin())
   with check (id = auth.uid() or public.is_admin());
 
-create or replace view public.profile_names
-with (security_invoker = false) as
-select id, username, role, created_at
-from public.profiles;
+drop view if exists public.profile_names;
 
-grant select on public.profile_names to anon, authenticated, service_role;
 grant select, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.profiles to service_role;
