@@ -203,3 +203,41 @@ Add a section here after finishing each ticket, using the same headings. Link th
 ### Pending
 
 - This branch was created from the GA-16 branch, so its PR also shows the GA-16 category pop-up until GA-16 is merged into `development`.
+
+## GA-17 — Add User Dropdown and Reposition Notifications in the Header
+
+- Priority: Medium. Type: UI/UX Improvement. Role: Registered User / Admin.
+- Ticket branch: `feature/GA-17-Add-User-Dropdown-and-Reposition-Notifications-in-the-Header`. Base: `development` at `ede6ebf`.
+- Evidence: The desktop header showed a static username chip and a separate **Log out** button, with the Notifications bell placed to the left of the username instead of to the right of **+ Add Slang**.
+
+### Implementation
+
+- Converted the desktop header username chip in `Navbar.tsx` into an accessible dropdown trigger (`aria-haspopup="menu"`, `aria-expanded`, rotating chevron) that opens an account menu containing the user's role (`MEMBER` / `ADMIN`), username, email, and **Log out** action.
+- Removed the separate **Log out** button from the desktop header.
+- Repositioned the desktop Notifications bell (`NotificationBell`) to the right of **+ Add Slang** so the action order is `[Username ▾]` → `[+ Add Slang]` → `[Notifications]`.
+- Added dismissal on outside click (`pointerdown`), `Escape` key, route change, and selecting **Log out** (which closes the dropdown and opens the existing logout confirmation modal).
+- Kept **Log out** accessible inside the mobile navigation drawer (`.nav-sheet`) and closed the drawer when **Log out** is tapped.
+- Styled `.user-menu`, `.user-chip-btn`, and `.user-dropdown` in `globals.css` to match the existing editorial newsprint theme and `.notif-panel` animation.
+
+### Files changed
+
+- `frontend/src/components/Navbar.tsx` turns the username chip into a dropdown containing **Log out**, removes the standalone **Log out** button, and moves `NotificationBell` to the right of **+ Add Slang**.
+- `frontend/src/app/globals.css` adds the user dropdown button, rotating chevron, and account menu styles.
+- `docs/context-file-tickets.md` records the implementation and verification.
+
+### Verification
+
+- `npx tsc --noEmit` and `npm run build` passed with 0 errors.
+- Browser at 1280 × 800 as `kyla@genarchives.test` (Registered User):
+  - No separate **Log out** button appears in the desktop header.
+  - Notifications bell renders to the right of **+ Add Slang** (`user x=920.8`, `+ Add Slang x=1054.2`, `Notifications x=1176`).
+  - Clicking the username opens the dropdown with **Log out**; clicking outside closes it; selecting **Log out** closes the dropdown and opens the logout confirmation modal.
+- Browser at 1280 × 800 as `admin@genarchives.test` (Admin):
+  - Clicking the username opens the dropdown showing the `ADMIN` role badge and **Log out**; pressing `Escape` closes it.
+- Browser at 390 × 844 as `kyla@genarchives.test`:
+  - **Log out** remains accessible inside the mobile menu drawer with 0 horizontal overflow.
+- No database, API, or dependency changes.
+
+### Pending
+
+- Physical-device checks were not run.
