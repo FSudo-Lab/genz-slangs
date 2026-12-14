@@ -3,15 +3,9 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useStore } from "@/lib/store";
 import { useAdMediaUrl } from "@/lib/adMedia";
-import type { Ad, AdCreative, AdSize } from "@/lib/types";
+import type { Ad, AdCreative } from "@/lib/types";
 import { toSafeUrl } from "@/lib/utils";
-import { defaultSlotSize } from "@/lib/adZones";
-
-const SIZE_DIMS: Record<AdSize, { w: number; h: number; label: string }> = {
-  leaderboard: { w: 728, h: 90,  label: "728 × 90" },
-  rectangle:   { w: 300, h: 250, label: "300 × 250" },
-  banner:      { w: 468, h: 60,  label: "468 × 60"  },
-};
+import { sizeLabel, slotSize } from "@/lib/adZones";
 
 interface AdSlotProps {
   zone: string;
@@ -75,17 +69,18 @@ export default function AdSlot({ zone }: AdSlotProps) {
   // Wait for the saved data so a slot doesn't flash the placeholder before its ad loads.
   if (!ready) return null;
 
-  // The slot is always on the page: with no live ad it shows the placeholder at the slot's default size.
-  const size: AdSize = ad?.size ?? defaultSlotSize(zone);
-  const preset = SIZE_DIMS[size];
-  const w = ad?.customW ?? preset.w;
-  const h = ad?.customH ?? preset.h;
-  const label = `${w} × ${h}`;
+  // The slot is always on the page at its fixed size; with no live ad it shows the placeholder.
+  // Old per-ad sizes (size/customW/customH) are ignored: the slot decides.
+  const dims = slotSize(zone);
+  const { w, h } = dims;
+  const label = sizeLabel(dims);
+  const shape = w / h > 2 ? "wide" : "box";
   const hasMedia = !!creative?.media && !!mediaUrl;
   const href = toSafeUrl(creative?.linkUrl);
 
-  const className = `ad-slot ad-slot--${size}${hasMedia ? " ad-slot--has-media" : ""}${href ? " ad-slot--link" : ""}`;
-  const style = { "--ad-w": `${w}px`, "--ad-h": `${h}px` } as CSSProperties;
+  const className = `ad-slot ad-slot--${shape}${hasMedia ? " ad-slot--has-media" : ""}${href ? " ad-slot--link" : ""}`;
+  // Width caps at the slot size; height follows the slot's shape, so it scales down evenly on phones.
+  const style = { "--ad-w": `${w}px`, "--ad-ratio": `${w} / ${h}` } as CSSProperties;
   const fit = { width: "100%", height: "100%", objectFit: "contain", display: "block" } as CSSProperties;
 
   const content = hasMedia ? (

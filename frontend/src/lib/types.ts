@@ -101,7 +101,9 @@ export interface Ad {
   id: string;
   name: string;
   size: AdSize;
+  /** @deprecated ignored: each slot has a fixed size (see slotSize in adZones). Kept so older saves still load. */
   customW?: number;
+  /** @deprecated see customW. */
   customH?: number;
   active: boolean;
   createdAt: string;
