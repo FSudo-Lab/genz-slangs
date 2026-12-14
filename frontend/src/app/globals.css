@@ -113,6 +113,20 @@ main { padding-top: var(--nav-h); min-height: 80vh; }
 .nav-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; background: var(--accent); color: var(--paper); font-family: var(--mono); font-size: 0.66rem; font-weight: 600; }
 .nav-actions { display: flex; align-items: center; gap: 8px; }
 .user-chip { display: flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; border: 1px solid var(--line); font-weight: 500; font-size: 0.86rem; background: var(--paper); }
+.user-menu { position: relative; }
+.user-chip-btn { min-height: 36px; padding: 3px 10px 3px 3px; border: 1px solid var(--line-strong); color: var(--ink); cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.user-chip-btn:hover, .user-chip-btn[aria-expanded="true"] { border-color: var(--ink); background: #fff; }
+.user-chip-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.user-chip-chev { color: var(--muted); flex-shrink: 0; transition: transform 0.18s var(--out), color 0.15s; }
+.user-chip-btn[aria-expanded="true"] .user-chip-chev { transform: rotate(180deg); color: var(--ink); }
+.user-dropdown { position: absolute; right: 0; top: calc(100% + 10px); z-index: 60; min-width: 220px; background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); animation: pop 0.18s var(--out) both; }
+.user-dropdown-head { display: grid; gap: 2px; padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.user-dropdown-role { font-family: var(--mono); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.user-dropdown-name { font-size: 0.92rem; font-weight: 600; color: var(--ink); line-height: 1.25; }
+.user-dropdown-email { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); word-break: break-all; }
+.user-dropdown-item { width: 100%; min-height: 40px; padding: 8px 14px; display: flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); text-align: left; transition: background 0.15s, color 0.15s; }
+.user-dropdown-item:hover, .user-dropdown-item:focus-visible { background: var(--bg); }
+.user-dropdown-item.danger:hover, .user-dropdown-item.danger:focus-visible { background: var(--accent-soft); color: var(--accent); }
 .avatar { width: 28px; height: 28px; display: inline-grid; place-items: center; font-family: var(--mono); font-weight: 600; font-size: 0.8rem; color: var(--paper); background: var(--ink); flex-shrink: 0; }
 .avatar.lg { width: 48px; height: 48px; font-size: 1.2rem; }
 .menu-toggle { display: none; width: 40px; height: 40px; border: 1px solid var(--line-strong); background: var(--paper); border-radius: var(--radius); }
