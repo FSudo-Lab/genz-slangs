@@ -133,3 +133,31 @@ Add a section here after finishing each ticket, using the same headings. Link th
 ### Pending
 
 - The pop-up was checked in the narrow browser pane. Physical-device checks were not run.
+
+## GA-27 — Remove Duplicate Add Slang Button in My Words
+
+- Priority: Low. Type: UI Improvement. Role: Registered User.
+- Ticket branch: `task/GA-27-Remove-Duplicate-Add-Slang-Button-in-My-Words`. Base: `feature/GA-16-Implement-Category-Management-in-Word-Library` at `a7a2300` (includes `development` at `819c54e`).
+- Evidence: The My Words page had a **+ Add Slang** button in its title section, even though the same button is already in the header.
+
+### Implementation
+
+- Removed the **+ Add Slang** link from the My Words title section. The header's **+ Add Slang** stays: in the navbar on desktop and in the menu on phones.
+- Kept the **Submit your first word** button in the empty state. It only shows for users with no submissions and is a first-time prompt, not the duplicate.
+- The title section keeps the existing `.section-head` layout, so the title and summary line stay left-aligned with the hairline rule below.
+
+### Files changed
+
+- `frontend/src/app/my-submissions/page.tsx` removes the duplicate link.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser at 1280 × 800 as `kyla@genarchives.test`: the title section has no buttons; the only visible **+ Add Slang** is in the header, and clicking it opens `/submit`.
+- Browser at 375 × 812: no Add Slang button in the page, no horizontal overflow, and the menu's **+ Add Slang** opens `/submit`.
+- No database, API, or dependency changes.
+
+### Pending
+
+- This branch was created from the GA-16 branch, so its PR also shows the GA-16 category pop-up until GA-16 is merged into `development`.
