@@ -23,7 +23,7 @@ def test_health_and_public_archive_excludes_pending_and_rejected(client: TestCli
 def test_signup_login_and_me(client: TestClient) -> None:
     signup = client.post(
         "/api/auth/signup",
-        json={"username": "new_genz", "email": "new@genarchives.test", "password": "password123"},
+        json={"username": "new_genz", "email": "newuser@gmail.com", "password": "password123"},
     )
     assert signup.status_code == 201
     body = signup.json()
@@ -33,6 +33,17 @@ def test_signup_login_and_me(client: TestClient) -> None:
     me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {body['accessToken']}"})
     assert me.status_code == 200
     assert me.json()["username"] == "new_genz"
+
+    short = client.post(
+        "/api/auth/signup",
+        json={"username": "ab", "email": "shortname@gmail.com", "password": "password123"},
+    )
+    assert short.status_code == 400
+    other_mail = client.post(
+        "/api/auth/signup",
+        json={"username": "validname", "email": "valid@genarchives.test", "password": "password123"},
+    )
+    assert other_mail.status_code == 400
 
     bad = client.post("/api/auth/login", json={"email": "kyla@genarchives.test", "password": "wrong"})
     assert bad.status_code == 401

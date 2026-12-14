@@ -27,12 +27,13 @@ function Content() {
   const [approveErrors, setApproveErrors] = useState<Record<string, string>>({});
 
   const handleApprove = (id: string) => {
-    const res = approve(id);
+    void approve(id).then((res) => {
     setApproveErrors((prev) => {
       const next = { ...prev };
       if (res.ok) delete next[id];
       else next[id] = res.error ?? "Couldn't approve this word.";
       return next;
+    });
     });
   };
 

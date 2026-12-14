@@ -30,7 +30,7 @@ export default function SubmitForm({
   confirmTitle?: string;
   confirmText?: string;
   confirmLabel?: string;
-  onSubmit: (input: SubmitInput) => Result;
+  onSubmit: (input: SubmitInput) => Result | Promise<Result>;
   onCancel?: () => void;
   onChange?: (v: SubmitInput) => void;
 }) {
@@ -176,7 +176,7 @@ export default function SubmitForm({
 
   const handleConfirm = () => {
     setConfirming(false);
-    const res = onSubmit(values);
+    void Promise.resolve(onSubmit(values)).then((res) => {
     if (!res.ok) {
       fail(res.error ?? "Something went wrong. Try again.");
     } else {
@@ -186,6 +186,7 @@ export default function SubmitForm({
         setRelQuery("");
       }
     }
+    });
   };
 
   const confirmModal = confirming && typeof document !== "undefined"

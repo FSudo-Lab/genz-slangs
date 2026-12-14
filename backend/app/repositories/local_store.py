@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 from threading import RLock
-from app.schemas import Ad, AdsStateResponse, AppNotification, Slang, UserInDB
+from app.schemas import CATEGORIES, Ad, AdsStateResponse, AppNotification, Slang, UserInDB
 from app.seed import build_seed_slangs, build_seed_users
 
 
@@ -20,6 +20,7 @@ class LocalJsonRepository:
         self._published_ads: list[Ad] = []
         self._ad_placements: dict[str, list[str]] = {}
         self._published_placements: dict[str, list[str]] = {}
+        self._categories: list[str] = list(CATEGORIES)
         self._load_or_seed()
 
     def _load_or_seed(self) -> None:
@@ -34,6 +35,8 @@ class LocalJsonRepository:
                     self._published_ads = [Ad.model_validate(a) for a in raw.get("publishedAds", [])]
                     self._ad_placements = {k: list(v) for k, v in raw.get("adPlacements", {}).items()}
                     self._published_placements = {k: list(v) for k, v in raw.get("publishedPlacements", {}).items()}
+                    saved_categories = raw.get("categories")
+                    self._categories = list(saved_categories) if isinstance(saved_categories, list) and saved_categories else list(CATEGORIES)
                     return
                 except Exception:
                     pass
@@ -51,6 +54,7 @@ class LocalJsonRepository:
             "publishedAds": [a.model_dump(by_alias=True) for a in self._published_ads],
             "adPlacements": self._ad_placements,
             "publishedPlacements": self._published_placements,
+            "categories": self._categories,
         }
         tmp_path = self._db_path.with_suffix(".tmp")
         tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
@@ -66,6 +70,7 @@ class LocalJsonRepository:
             self._published_ads = []
             self._ad_placements = {}
             self._published_placements = {}
+            self._categories = list(CATEGORIES)
             self._persist()
 
     # Users
@@ -125,6 +130,47 @@ class LocalJsonRepository:
             self._slangs = [saved if item.id == slang.id else item for item in self._slangs]
             self._persist()
             return saved.model_copy(deep=True)
+
+    def delete_slang(self, slang_id: str) -> None:
+        with self._lock:
+            self._slangs = [item for item in self._slangs if item.id != slang_id]
+            for item in self._slangs:
+                if item.related_ids and slang_id in item.related_ids:
+                    rest = [related for related in item.related_ids if related != slang_id]
+                    item.related_ids = rest or None
+            self._notifications = [item for item in self._notifications if item.slang_id != slang_id]
+            self._persist()
+
+    def list_categories(self) -> list[str]:
+        with self._lock:
+            return list(self._categories)
+
+    def add_category(self, name: str) -> str:
+        with self._lock:
+            if any(existing.lower() == name.lower() for existing in self._categories):
+                raise ValueError("That category already exists.")
+            self._categories.append(name)
+            self._persist()
+            return name
+
+    def rename_category(self, current: str, name: str) -> None:
+        with self._lock:
+            self._categories = [name if item == current else item for item in self._categories]
+            for item in self._slangs:
+                if item.category == current:
+                    item.category = name
+            self._persist()
+
+    def remove_category(self, name: str, move_to: str) -> int:
+        with self._lock:
+            moved = 0
+            for item in self._slangs:
+                if item.category == name:
+                    item.category = move_to
+                    moved += 1
+            self._categories = [item for item in self._categories if item != name]
+            self._persist()
+            return moved
 
     # Notifications
     def list_notifications_for_user(self, user_id: str) -> list[AppNotification]:

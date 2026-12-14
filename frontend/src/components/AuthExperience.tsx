@@ -113,6 +113,7 @@ function nextPath(): string {
 
 /* ---------- validation (client side; the API must enforce the same rules later) ---------- */
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
+const GMAIL_RE = /^[a-z0-9._%+\-]+@gmail\.com$/i;
 const USERNAME_RE = /^[A-Za-z0-9._]+$/;
 /** Simulated network time. Replace the timeout with the real API call once the backend exists. */
 const AUTH_LATENCY = 750;
@@ -262,7 +263,7 @@ interface TermsProps {
 type LoginView = "login" | "forgot" | "sent";
 
 function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
-  const { login, users } = useStore();
+  const { login } = useStore();
   const [view, setView] = useState<LoginView>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -310,15 +311,16 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
     }
     setError(null);
     later(() => {
-      const res = login(email, password);
-      setPending(false);
-      if (!res.ok) {
-        setError("Incorrect email or password.");
-        setErrKey((k) => k + 1);
-        return;
-      }
-      const u = users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-      onDone(u?.username ?? "friend", "login");
+      void (async () => {
+        const res = await login(email, password);
+        setPending(false);
+        if (!res.ok) {
+          setError("Incorrect email or password.");
+          setErrKey((k) => k + 1);
+          return;
+        }
+        onDone(res.username ?? "friend", "login");
+      })();
     });
   };
 
@@ -501,10 +503,10 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
     const errs: Errs = {};
     const name = username.trim();
     if (!name) errs.username = "Enter a username.";
-    else if (name.length < 3) errs.username = "Username must be at least 3 characters.";
+    else if (name.length < 5) errs.username = "Username must be at least 5 characters.";
     else if (!USERNAME_RE.test(name)) errs.username = "Use letters, numbers, dots, or underscores only.";
     if (!email.trim()) errs.email = "Enter your email address.";
-    else if (!EMAIL_RE.test(email.trim())) errs.email = "Enter a valid email address.";
+    else if (!GMAIL_RE.test(email.trim())) errs.email = "Use a Gmail address (name@gmail.com).";
     if (!password) errs.password = "Enter a password.";
     else if (!pw.ok) errs.password = `Password needs ${listJoin(pw.missing)}.`;
     if (!confirm) errs.confirm = "Confirm your password.";
@@ -521,14 +523,16 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
     setError(null);
     setPending(true);
     timer.current = window.setTimeout(() => {
-      const res = signup(username, email, password);
-      setPending(false);
-      if (!res.ok) {
-        setError(res.error ?? "Something went wrong. Try again.");
-        setErrKey((k) => k + 1);
-        return;
-      }
-      onDone(name, "signup");
+      void (async () => {
+        const res = await signup(username, email, password);
+        setPending(false);
+        if (!res.ok) {
+          setError(res.error ?? "Something went wrong. Try again.");
+          setErrKey((k) => k + 1);
+          return;
+        }
+        onDone(name, "signup");
+      })();
     }, AUTH_LATENCY);
   };
 
@@ -581,7 +585,7 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
                   setEmail(e.target.value);
                   clear("email");
                 }}
-                placeholder="you@email.com"
+                placeholder="you@gmail.com"
                 aria-invalid={fieldErr.email ? true : undefined}
                 aria-describedby={fieldErr.email ? "s-email-err" : undefined}
               />

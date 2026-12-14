@@ -108,22 +108,26 @@ function Content() {
   // Step 2: the admin confirmed in the pop-up. The store runs the same checks again before saving.
   const confirmAddCat = () => {
     if (!confirmingCat) return;
-    const res = addCategory(confirmingCat.name, !!confirmingCat.similar);
+    const pending = confirmingCat;
     setConfirmingCat(null);
+    void addCategory(pending.name, !!pending.similar).then((res) => {
     if (res.ok) {
       // Jump to the page the new category lands on (it is added at the end).
       setCatPage(Math.floor(categories.length / CATS_PER_PAGE));
       setNewCat("");
       setAddError(null);
     } else setAddError(res.error ?? "Couldn't add that category.");
+    });
   };
 
   const saveRename = (e: FormEvent) => {
     e.preventDefault();
     if (!renaming) return;
-    const res = renameCategory(renaming.from, renaming.value, !!renameSimilar);
-    if (res.ok) setRenaming(null);
-    else setRenaming({ ...renaming, error: res.error ?? "Couldn't rename that category." });
+    const from = renaming;
+    void renameCategory(from.from, from.value, !!renameSimilar).then((res) => {
+      if (res.ok) setRenaming(null);
+      else setRenaming({ ...from, error: res.error ?? "Couldn't rename that category." });
+    });
   };
 
   const openRemove = (name: string) => {
@@ -133,11 +137,13 @@ function Content() {
 
   const confirmRemove = () => {
     if (!removing) return;
-    const res = removeCategory(removing.name, removing.moveTo);
+    const pending = removing;
+    void removeCategory(pending.name, pending.moveTo).then((res) => {
     if (res.ok) {
       if (cat === removing.name) setCat("All");
       setRemoving(null);
-    } else setRemoving({ ...removing, error: res.error ?? "Couldn't remove that category." });
+    } else setRemoving({ ...pending, error: res.error ?? "Couldn't remove that category." });
+    });
   };
 
   const modal = (node: React.ReactNode) => (typeof document !== "undefined" ? createPortal(node, document.body) : null);
@@ -379,7 +385,9 @@ function Content() {
               onCancel={() => setEditingId(null)}
               onSubmit={(input) => {
                 const res = updateSlang(editing.id, input);
-                if (res.ok) setEditingId(null);
+                void Promise.resolve(res).then((done) => {
+                  if (done.ok) setEditingId(null);
+                });
                 return res;
               }}
             />

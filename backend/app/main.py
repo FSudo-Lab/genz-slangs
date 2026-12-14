@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
-from app.routers import ads, auth, health, leaderboard, notifications, slangs
+from app.routers import ads, auth, categories, health, leaderboard, notifications, slangs, users
 
 
 def create_app() -> FastAPI:
@@ -28,6 +28,8 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(users.router)
+    app.include_router(categories.router)
     app.include_router(slangs.router)
     app.include_router(leaderboard.router)
     app.include_router(notifications.router)
