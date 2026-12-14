@@ -10,34 +10,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { SEED_SLANGS, SEED_USERS } from "./seed";
-import { DEFAULT_CATEGORIES } from "./types";
-import type { Category, Ad, AdSize, AppNotification, LeaderRow, NotificationType, Result, Slang, SubmitInput, User } from "./types";
-import { slugify } from "./utils";
+import { AD_ZONES } from "./adZones";
 import { isAdLive } from "./adSchedule";
 import { pruneAdMedia } from "./adMedia";
+import { api, ApiError, getToken, setToken } from "./api";
 import { checkCategoryName as checkCategoryRules } from "./categories";
+import { DEFAULT_CATEGORIES } from "./types";
+import type { Ad, AdSize, AppNotification, LeaderRow, Result, Slang, SubmitInput, User } from "./types";
 
 /**
- * Client-side mock "backend" for the MVP.
- * Everything lives in React state, persisted to localStorage so the demo survives refresh.
- * Swap this module for real API calls (FastAPI + Supabase) later — pages only use the hook below.
+ * Pages talk only to useStore(). The data itself is read from and saved to the API.
+ * The browser keeps the login token, and which words were already counted this session.
  */
 
-const STORAGE_KEY = "gen-archives:v3";
 const VIEWED_KEY = "gen-archives:viewed";
-
-interface PersistedState {
-  users: User[];
-  slangs: Slang[];
-  categories: Category[]; // managed by admins in the Word Library
-  notifications: AppNotification[];
-  currentUserId: string | null;
-  ads: Ad[];
-  publishedAds: Ad[]; // live copy of the ads (creative, link, schedule) public pages use
-  adPlacements: Record<string, string[]>; // zone key → ad ids that rotate there (draft)
-  publishedPlacements: Record<string, string[]>; // zone key → ad ids (live)
-}
+const LEGACY_STORAGE_KEY = "gen-archives:v3";
 
 interface Toast {
   id: number;
@@ -56,7 +43,6 @@ interface Store {
   topViewed: LeaderRow[];
   topSubmitters: LeaderRow[];
   leaders: LeaderRow[];
-  /** Notifications for the logged-in user, newest first. */
   notifications: AppNotification[];
   unreadCount: number;
   markNotificationRead: (id: string) => void;
@@ -68,27 +54,25 @@ interface Store {
   publishedPlacements: Record<string, string[]>;
   getUser: (id: string) => User | undefined;
   getBySlug: (slug: string) => Slang | undefined;
-  /** Ads that rotate in a zone. Live: published + active + inside its run dates. Draft: every active placed ad. */
   getZoneAds: (zone: string, draft?: boolean) => Ad[];
-  login: (email: string, password: string) => Result;
-  signup: (username: string, email: string, password: string) => Result;
+  login: (email: string, password: string) => Promise<Result>;
+  signup: (username: string, email: string, password: string) => Promise<Result>;
   logout: () => void;
-  submit: (input: SubmitInput) => Result;
-  resubmit: (id: string, input: SubmitInput) => Result;
-  approve: (id: string) => Result;
+  submit: (input: SubmitInput) => Promise<Result>;
+  resubmit: (id: string, input: SubmitInput) => Promise<Result>;
+  approve: (id: string) => Promise<Result>;
   reject: (id: string, reason: string) => void;
   recordView: (id: string) => void;
   resetDemo: () => void;
-  /** Admin Word Library: categories and published entries. */
-  categories: Category[];
-  addCategory: (name: string, allowSimilar?: boolean) => Result;
-  renameCategory: (from: string, to: string, allowSimilar?: boolean) => Result;
-  removeCategory: (name: string, moveTo: string) => Result;
-  updateSlang: (id: string, input: SubmitInput) => Result;
-  deleteSlang: (id: string) => Result;
+  categories: string[];
+  addCategory: (name: string, allowSimilar?: boolean) => Promise<Result>;
+  renameCategory: (from: string, to: string, allowSimilar?: boolean) => Promise<Result>;
+  removeCategory: (name: string, moveTo: string) => Promise<Result>;
+  updateSlang: (id: string, input: SubmitInput) => Promise<Result>;
+  deleteSlang: (id: string) => Promise<Result>;
   dismissToast: (id: number) => void;
   pushToast: (message: string, tone?: "ok" | "error") => void;
-  createAd: (name: string, size: AdSize) => string;
+  createAd: (name: string, size: AdSize) => Promise<string>;
   updateAd: (
     id: string,
     updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH" | "creatives" | "startsAt" | "durationDays">>,
@@ -97,260 +81,237 @@ interface Store {
   deleteAd: (id: string) => void;
   placeAd: (zone: string, adId: string) => void;
   removeAdFromZone: (zone: string, adId?: string) => void;
-  publishPlacements: () => void;
+  publishPlacements: () => Promise<boolean>;
 }
 
-const StoreContext = createContext<Store | null>(null);
+interface Snapshot {
+  users: User[];
+  slangs: Slang[];
+  categories: string[];
+  notifications: AppNotification[];
+  currentUser: User | null;
+  ads: Ad[];
+  publishedAds: Ad[];
+  adPlacements: Record<string, string[]>;
+  publishedPlacements: Record<string, string[]>;
+}
 
-const initialState = (): PersistedState => ({
-  users: SEED_USERS,
-  slangs: SEED_SLANGS,
-  categories: [...DEFAULT_CATEGORIES],
-  notifications: [],
-  currentUserId: null,
+interface AdsState {
+  ads: Ad[];
+  publishedAds: Ad[];
+  adPlacements: Record<string, string[]>;
+  publishedPlacements: Record<string, string[]>;
+}
+
+const emptyAds = (): Pick<Snapshot, "ads" | "publishedAds" | "adPlacements" | "publishedPlacements"> => ({
   ads: [],
   publishedAds: [],
   adPlacements: {},
   publishedPlacements: {},
 });
 
-/** Trim, drop empties and case-insensitive duplicates, then add any category a word still uses. */
-function loadCategories(raw: unknown, slangs: Slang[]): Category[] {
-  const out: Category[] = [];
-  const seen = new Set<string>();
-  const push = (c: unknown) => {
-    if (typeof c !== "string") return;
-    const name = c.trim();
-    if (!name || seen.has(name.toLowerCase())) return;
-    seen.add(name.toLowerCase());
-    out.push(name);
-  };
-  (Array.isArray(raw) ? raw : DEFAULT_CATEGORIES).forEach(push);
-  slangs.forEach((sl) => push(sl.category));
-  return out.length ? out : [...DEFAULT_CATEGORIES];
+const StoreContext = createContext<Store | null>(null);
+
+function asUser(raw: Omit<User, "password">): User {
+  return { ...raw, password: "" };
 }
 
-type Json = Record<string, unknown>;
-
-/** Parse and normalise saved app data; null when missing or not ours. */
-function readSaved(raw: string | null): PersistedState | null {
-  if (!raw) return null;
-  const parsed = JSON.parse(raw) as PersistedState;
-  if (!Array.isArray(parsed.users) || !Array.isArray(parsed.slangs)) return null;
-  return {
-    ...parsed,
-    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-    categories: loadCategories(parsed.categories, parsed.slangs),
-    ...migrateAds(parsed as unknown as Json),
-  };
-}
-const isObj = (v: unknown): v is Json => !!v && typeof v === "object" && !Array.isArray(v);
-
-/** Normalise saved ad data, including older saves (one ad per zone, media/links keyed by zone). */
-function migrateAds(parsed: Json): Pick<PersistedState, "ads" | "publishedAds" | "adPlacements" | "publishedPlacements"> {
-  const toLists = (v: unknown): Record<string, string[]> => {
-    const out: Record<string, string[]> = {};
-    if (!isObj(v)) return out;
-    for (const [zone, val] of Object.entries(v)) {
-      if (Array.isArray(val)) out[zone] = val.filter((x): x is string => typeof x === "string");
-      else if (typeof val === "string" && val) out[zone] = [val];
-    }
-    return out;
-  };
-  const ads: Ad[] = Array.isArray(parsed.ads) ? (parsed.ads as Ad[]).map((a) => ({ ...a })) : [];
-  const placements = toLists(parsed.adPlacements);
-  const hadPublished = isObj(parsed.publishedPlacements);
-  const published = hadPublished ? toLists(parsed.publishedPlacements) : { ...placements };
-
-  // Legacy: creative and link used to be stored per zone. Move them onto the ad.
-  const legacyMedia = isObj(parsed.placementMedia) ? (parsed.placementMedia as Record<string, { mediaUrl?: string; mediaType?: "image" | "video" }>) : {};
-  const legacyLinks = isObj(parsed.placementLinks) ? (parsed.placementLinks as Record<string, string>) : {};
-  const legacyLive = isObj(parsed.publishedLinks) ? (parsed.publishedLinks as Record<string, string>) : legacyLinks;
-  let publishedAds: Ad[];
-  if (Array.isArray(parsed.publishedAds)) {
-    publishedAds = (parsed.publishedAds as Ad[]).map((a) => ({ ...a }));
-  } else {
-    publishedAds = ads.map((a) => ({ ...a }));
-  }
-  const apply = (list: Ad[], zones: Record<string, string[]>, links: Record<string, string>) => {
-    for (const [zone, ids] of Object.entries(zones)) {
-      for (const id of ids) {
-        const ad = list.find((a) => a.id === id);
-        if (!ad) continue;
-        const m = legacyMedia[zone];
-        if (!ad.media && m?.mediaUrl) ad.media = { type: m.mediaType ?? "image", url: m.mediaUrl };
-        if (!ad.linkUrl && links[zone]) ad.linkUrl = links[zone];
-      }
-    }
-  };
-  if (Object.keys(legacyMedia).length || Object.keys(legacyLinks).length) {
-    apply(ads, placements, legacyLinks);
-    if (!Array.isArray(parsed.publishedAds)) apply(publishedAds, published, legacyLive);
-  }
-  // One ad now holds several creatives; fold the old single media/link into the first one.
-  const toCreatives = (list: Ad[]) => {
-    for (const a of list) {
-      if (!Array.isArray(a.creatives)) {
-        a.creatives = a.media || a.linkUrl ? [{ id: `c-${a.id}`, media: a.media, linkUrl: a.linkUrl }] : [];
-      }
-      delete a.media;
-      delete a.linkUrl;
-    }
-  };
-  toCreatives(ads);
-  toCreatives(publishedAds);
-  return { ads, publishedAds, adPlacements: placements, publishedPlacements: published };
+function asSlang(raw: Slang): Slang {
+  return { ...raw, origin: raw.origin ?? "", relatedIds: raw.relatedIds?.length ? raw.relatedIds : undefined };
 }
 
-/** Build a notification for the author of a slang entry (GA-09). */
-function makeNotification(slang: Slang, type: NotificationType, detail?: string): AppNotification {
-  const copy: Record<NotificationType, { title: string; message: string }> = {
-    submitted: { title: "Submission received", message: `"${slang.word}" is now waiting for admin review.` },
-    approved: { title: "Approved!", message: `"${slang.word}" is now live in the archive.` },
-    rejected: {
-      title: "Rejected",
-      message: `"${slang.word}" was rejected${detail ? `: ${detail}` : "."}`,
-    },
-  };
-  return {
-    id: `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    userId: slang.authorId,
-    slangId: slang.id,
-    slug: slang.slug,
-    type,
-    ...copy[type],
-    createdAt: new Date().toISOString(),
-    read: false,
-  };
+function mergeSlangs(base: Slang[], extra: Slang[]): Slang[] {
+  const map = new Map(base.map((slang) => [slang.id, slang]));
+  for (const slang of extra) map.set(slang.id, slang);
+  return [...map.values()];
+}
+
+function problem(error: unknown): string {
+  return error instanceof ApiError ? error.message : "Something went wrong. Try again.";
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<PersistedState>(initialState);
+  const [state, setState] = useState<Snapshot>({
+    users: [],
+    slangs: [],
+    categories: [...DEFAULT_CATEGORIES],
+    notifications: [],
+    currentUser: null,
+    ...emptyAds(),
+  });
   const [ready, setReady] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
-
-  // Load persisted state after hydration (avoids SSR mismatch).
-  useEffect(() => {
-    try {
-      const saved = readSaved(localStorage.getItem(STORAGE_KEY));
-      if (saved) setState(saved);
-    } catch {
-      /* ignore corrupt storage */
-    }
-    setReady(true);
-  }, []);
-
-  // Another tab saved (e.g. a word page counted a view): take its data, so this tab shows the same
-  // numbers and never writes its older copy back over the newer one.
-  const fromOtherTab = useRef(false);
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== STORAGE_KEY || !e.newValue) return;
-      try {
-        const saved = readSaved(e.newValue);
-        if (!saved) return;
-        fromOtherTab.current = true;
-        setState(saved);
-      } catch {
-        /* ignore corrupt storage */
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    if (fromOtherTab.current) {
-      fromOtherTab.current = false; // already saved by the other tab
-      return;
-    }
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      /* storage full or blocked */
-    }
-  }, [state, ready]);
-
-  // Drop cached ad files that no ad (draft or live) points to any more.
-  useEffect(() => {
-    if (!ready) return;
-    const t = window.setTimeout(() => {
-      const keep = new Set<string>();
-      for (const a of [...state.ads, ...state.publishedAds]) for (const c of a.creatives ?? []) if (c.media?.key) keep.add(c.media.key);
-      void pruneAdMedia(keep);
-    }, 2000);
-    return () => window.clearTimeout(t);
-  }, [state.ads, state.publishedAds, ready]);
+  const adPatches = useRef(new Map<string, Record<string, unknown>>());
+  const adTimer = useRef(0);
 
   const pushToast = useCallback((message: string, tone: Toast["tone"] = "ok") => {
     const id = ++toastId.current;
-    setToasts((t) => [...t, { id, message, tone }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800);
+    setToasts((items) => [...items, { id, message, tone }]);
+    window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== id)), 3800);
   }, []);
 
-  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const dismissToast = useCallback((id: number) => setToasts((items) => items.filter((item) => item.id !== id)), []);
 
-  const currentUser = useMemo(
-    () => state.users.find((u) => u.id === state.currentUserId) ?? null,
-    [state.users, state.currentUserId],
+  const loadAds = useCallback(async (isAdmin: boolean): Promise<Pick<Snapshot, "ads" | "publishedAds" | "adPlacements" | "publishedPlacements">> => {
+    if (isAdmin) {
+      const full = await api<AdsState>("/api/ads");
+      return {
+        ads: full.ads ?? [],
+        publishedAds: full.publishedAds ?? [],
+        adPlacements: full.adPlacements ?? {},
+        publishedPlacements: full.publishedPlacements ?? {},
+      };
+    }
+    const zones = await Promise.all(
+      AD_ZONES.map(async (zone) => ({
+        key: zone.key,
+        ads: await api<Ad[]>(`/api/ads/zones/${encodeURIComponent(zone.key)}`),
+      })),
+    );
+    const publishedAds: Ad[] = [];
+    const publishedPlacements: Record<string, string[]> = {};
+    const seen = new Set<string>();
+    for (const zone of zones) {
+      if (!zone.ads.length) continue;
+      publishedPlacements[zone.key] = zone.ads.map((ad) => ad.id);
+      for (const ad of zone.ads) {
+        if (seen.has(ad.id)) continue;
+        seen.add(ad.id);
+        publishedAds.push(ad);
+      }
+    }
+    return { ads: [], publishedAds, adPlacements: {}, publishedPlacements };
+  }, []);
+
+  const refresh = useCallback(async (): Promise<{ username: string | null; unread: number }> => {
+    const [usersRaw, categories, approvedRaw] = await Promise.all([
+      api<Omit<User, "password">[]>("/api/users"),
+      api<string[]>("/api/categories"),
+      api<Slang[]>("/api/slangs"),
+    ]);
+    const users = usersRaw.map(asUser);
+    let slangs = approvedRaw.map(asSlang);
+    let notifications: AppNotification[] = [];
+    let currentUser: User | null = null;
+    let ads = emptyAds();
+    if (getToken()) {
+      try {
+        currentUser = asUser(await api<Omit<User, "password">>("/api/auth/me"));
+      } catch {
+        setToken(null);
+      }
+    }
+    if (currentUser) {
+      const mine = (await api<Slang[]>("/api/slangs/me")).map(asSlang);
+      slangs = mergeSlangs(slangs, mine);
+      if (currentUser.role !== "admin") {
+        const notes = await api<{ items: AppNotification[]; unreadCount: number }>("/api/notifications");
+        notifications = notes.items ?? [];
+      } else {
+        slangs = (await api<Slang[]>("/api/admin/slangs")).map(asSlang);
+      }
+      if (!users.some((user) => user.id === currentUser.id)) users.push(currentUser);
+    }
+    const nextCategories = categories.length ? categories : [...DEFAULT_CATEGORIES];
+    setState((current) => ({
+      ...current,
+      users,
+      slangs,
+      categories: nextCategories,
+      notifications,
+      currentUser,
+    }));
+    try {
+      ads = await loadAds(currentUser?.role === "admin");
+    } catch {
+      ads = emptyAds();
+    }
+    setState((current) => ({ ...current, ...ads }));
+    const unread = notifications.filter((item) => !item.read).length;
+    return { username: currentUser?.username ?? null, unread };
+  }, [loadAds]);
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+    refresh()
+      .catch(() => pushToast("Can't reach the archive right now.", "error"))
+      .finally(() => setReady(true));
+  }, [refresh, pushToast]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      const keep = new Set<string>();
+      for (const ad of [...state.ads, ...state.publishedAds]) {
+        for (const creative of ad.creatives ?? []) if (creative.media?.key) keep.add(creative.media.key);
+      }
+      void pruneAdMedia(keep);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [state.ads, state.publishedAds, ready]);
+
+  const flushAdPatches = useCallback(async () => {
+    window.clearTimeout(adTimer.current);
+    const batch = [...adPatches.current.entries()];
+    adPatches.current.clear();
+    await Promise.all(
+      batch.map(([id, updates]) => api(`/api/ads/${id}`, { method: "PATCH", body: JSON.stringify(updates) })),
+    );
+  }, []);
+
+  const queueAdPatch = useCallback(
+    (id: string, updates: Record<string, unknown>) => {
+      const body: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(updates)) body[key] = value === undefined ? null : value;
+      adPatches.current.set(id, { ...adPatches.current.get(id), ...body });
+      window.clearTimeout(adTimer.current);
+      adTimer.current = window.setTimeout(() => {
+        void flushAdPatches().catch(() => pushToast("The ad could not be saved.", "error"));
+      }, 400);
+    },
+    [flushAdPatches, pushToast],
   );
 
-  const getUser = useCallback((id: string) => state.users.find((u) => u.id === id), [state.users]);
-
-  const approved = useMemo(() => state.slangs.filter((s) => s.status === "approved"), [state.slangs]);
+  const currentUser = state.currentUser;
+  const getUser = useCallback((id: string) => state.users.find((user) => user.id === id), [state.users]);
+  const approved = useMemo(() => state.slangs.filter((slang) => slang.status === "approved"), [state.slangs]);
   const pending = useMemo(
-    () =>
-      state.slangs
-        .filter((s) => s.status === "pending")
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)), // newest submission first
+    () => state.slangs.filter((slang) => slang.status === "pending").sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [state.slangs],
   );
   const mySubmissions = useMemo(
     () =>
       currentUser
-        ? state.slangs
-            .filter((s) => s.authorId === currentUser.id)
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        ? state.slangs.filter((slang) => slang.authorId === currentUser.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         : [],
     [state.slangs, currentUser],
   );
-
   const notifications = useMemo(
     () =>
       currentUser
-        ? state.notifications.filter((n) => n.userId === currentUser.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        ? state.notifications.filter((item) => item.userId === currentUser.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         : [],
     [state.notifications, currentUser],
   );
-  const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
+  const unreadCount = useMemo(() => notifications.filter((item) => !item.read).length, [notifications]);
 
-  const markNotificationRead = useCallback((id: string) => {
-    setState((s) => ({ ...s, notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
-  }, []);
-
-  const markAllNotificationsRead = useCallback(() => {
-    setState((s) => ({
-      ...s,
-      notifications: s.notifications.map((n) => (n.userId === s.currentUserId ? { ...n, read: true } : n)),
-    }));
-  }, []);
-
-  // Leaderboards only count approved slang.
   const leaderRows = useMemo<LeaderRow[]>(() => {
     const map = new Map<string, LeaderRow>();
-    for (const s of approved) {
-      const user = state.users.find((u) => u.id === s.authorId);
+    for (const slang of approved) {
+      const user = state.users.find((item) => item.id === slang.authorId);
       if (!user || user.role === "admin") continue;
       const row = map.get(user.id) ?? { user, totalViews: 0, approvedCount: 0 };
-      row.totalViews += s.views;
+      row.totalViews += slang.views;
       row.approvedCount += 1;
       map.set(user.id, row);
     }
     return [...map.values()];
   }, [approved, state.users]);
-
   const topViewed = useMemo(
     () => [...leaderRows].sort((a, b) => b.totalViews - a.totalViews || b.approvedCount - a.approvedCount).slice(0, 10),
     [leaderRows],
@@ -361,240 +322,269 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(
-    (email: string, password: string): Result => {
-      const user = state.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (!user || user.password !== password) return { ok: false, error: "Incorrect email or password." };
-      setState((s) => ({ ...s, currentUserId: user.id }));
-      const unread = state.notifications.filter((n) => n.userId === user.id && !n.read).length;
-      pushToast(
-        unread > 0
-          ? `Welcome back, ${user.username}! You have ${unread} new notification${unread === 1 ? "" : "s"}.`
-          : `Welcome back, ${user.username}!`,
-      );
-      return { ok: true };
+    async (email: string, password: string): Promise<Result> => {
+      try {
+        const body = await api<{ accessToken: string; user: Omit<User, "password"> }>("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        });
+        setToken(body.accessToken);
+        const loaded = await refresh();
+        const unread = loaded.unread;
+        const username = body.user.username;
+        pushToast(
+          unread > 0
+            ? `Welcome back, ${username}! You have ${unread} new notification${unread === 1 ? "" : "s"}.`
+            : `Welcome back, ${username}!`,
+        );
+        return { ok: true, username };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
     },
-    [state.users, state.notifications, pushToast],
+    [pushToast, refresh],
   );
 
   const signup = useCallback(
-    (username: string, email: string, password: string): Result => {
+    async (username: string, email: string, password: string): Promise<Result> => {
       const name = username.trim();
       const mail = email.trim().toLowerCase();
-      if (name.length < 3) return { ok: false, error: "Username must be at least 3 characters." };
-      if (!/^\S+@\S+\.\S+$/.test(mail)) return { ok: false, error: "Enter a valid email." };
+      if (name.length < 5) return { ok: false, error: "Username must be at least 5 characters." };
+      if (!/^[a-z0-9._%+\-]+@gmail\.com$/.test(mail)) return { ok: false, error: "Use a Gmail address (name@gmail.com)." };
       if (password.length < 6) return { ok: false, error: "Password must be at least 6 characters." };
-      if (state.users.some((u) => u.email.toLowerCase() === mail)) return { ok: false, error: "Email is already registered." };
-      if (state.users.some((u) => u.username.toLowerCase() === name.toLowerCase()))
-        return { ok: false, error: "Username is taken." };
-      const user: User = {
-        id: `u-${Date.now().toString(36)}`,
-        username: name,
-        email: mail,
-        password,
-        role: "user",
-        joinedAt: new Date().toISOString(),
-      };
-      setState((s) => ({ ...s, users: [...s.users, user], currentUserId: user.id }));
-      pushToast(`Account created. Welcome, ${name}!`);
-      return { ok: true };
+      try {
+        const body = await api<{ accessToken: string; user: Omit<User, "password"> }>("/api/auth/signup", {
+          method: "POST",
+          body: JSON.stringify({ username: name, email: mail, password }),
+        });
+        setToken(body.accessToken);
+        await refresh();
+        pushToast(`Account created. Welcome, ${name}!`);
+        return { ok: true, username: name };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
     },
-    [state.users, pushToast],
+    [pushToast, refresh],
   );
 
   const logout = useCallback(() => {
-    setState((s) => ({ ...s, currentUserId: null }));
+    setToken(null);
+    setState((current) => ({ ...current, currentUser: null, notifications: [] }));
+    void refresh();
     pushToast("Logged out.");
-  }, [pushToast]);
-
-  const validate = useCallback(
-    (input: SubmitInput, ignoreId?: string): Result => {
-      const word = input.word.trim();
-      if (word.length < 2) return { ok: false, error: "Word is too short." };
-      if (word.length > 40) return { ok: false, error: "Word is too long (max 40)." };
-      if (input.meaning.trim().length < 10) return { ok: false, error: "Meaning needs at least 10 characters." };
-      if (input.meaning.trim().length > 280) return { ok: false, error: "Meaning is too long (max 280)." };
-      if (input.example.trim().length < 5) return { ok: false, error: "Add an example sentence." };
-      if (input.example.trim().length > 160) return { ok: false, error: "Example is too long (max 160)." };
-      if (input.origin.trim().length > 160) return { ok: false, error: "Origin is too long (max 160)." };
-      const slug = slugify(word);
-      if (!slug) return { ok: false, error: "Word must contain letters or numbers." };
-      if (!state.categories.includes(input.category)) return { ok: false, error: "Pick a category from the list." };
-      const dup = state.slangs.find(
-        (s) => s.slug === slug && s.id !== ignoreId && (s.status === "approved" || s.status === "pending"),
-      );
-      if (dup)
-        return {
-          ok: false,
-          error: dup.status === "approved" ? "That word is already in the archive." : "That word is already awaiting review.",
-        };
-      return { ok: true };
-    },
-    [state.slangs, state.categories],
-  );
-
-  const cleanRelatedIds = useCallback(
-    (ids: string[] | undefined, ignoreId?: string): string[] | undefined => {
-      if (!ids?.length) return undefined;
-      const approvedIds = new Set(state.slangs.filter((s) => s.status === "approved").map((s) => s.id));
-      const seen = new Set<string>();
-      const cleaned: string[] = [];
-      for (const rid of ids) {
-        if (rid === ignoreId || seen.has(rid) || !approvedIds.has(rid)) continue;
-        seen.add(rid);
-        cleaned.push(rid);
-        if (cleaned.length >= 5) break;
-      }
-      return cleaned.length ? cleaned : undefined;
-    },
-    [state.slangs],
-  );
+  }, [pushToast, refresh]);
 
   const submit = useCallback(
-    (input: SubmitInput): Result => {
+    async (input: SubmitInput): Promise<Result> => {
       if (!currentUser) return { ok: false, error: "Log in to submit a slang." };
-      const check = validate(input);
-      if (!check.ok) return check;
-      const isAdmin = currentUser.role === "admin";
-      const slang: Slang = {
-        id: `s-${Date.now().toString(36)}`,
-        slug: slugify(input.word),
-        word: input.word.trim(),
-        meaning: input.meaning.trim(),
-        example: input.example.trim(),
-        origin: input.origin.trim(),
-        category: input.category,
-        relatedIds: cleanRelatedIds(input.relatedIds),
-        authorId: currentUser.id,
-        status: isAdmin ? "approved" : "pending",
-        views: 0,
-        createdAt: new Date().toISOString(),
-      };
-      setState((s) => ({
-        ...s,
-        slangs: [slang, ...s.slangs],
-        notifications: isAdmin ? s.notifications : [makeNotification(slang, "submitted"), ...s.notifications],
-      }));
-      pushToast(isAdmin ? "Published! It's now live in the archive." : "Submitted! Waiting for admin review.");
-      return { ok: true };
+      try {
+        await api("/api/slangs", { method: "POST", body: JSON.stringify(input) });
+        await refresh();
+        pushToast(currentUser.role === "admin" ? "Published to the archive." : "Submitted. An admin will review it.");
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
     },
-    [currentUser, validate, cleanRelatedIds, pushToast],
+    [currentUser, pushToast, refresh],
   );
 
   const resubmit = useCallback(
-    (id: string, input: SubmitInput): Result => {
-      if (!currentUser) return { ok: false, error: "Log in first." };
-      const target = state.slangs.find((s) => s.id === id);
-      if (!target || target.authorId !== currentUser.id || target.status !== "rejected")
-        return { ok: false, error: "Only your rejected submissions can be resubmitted." };
-      const check = validate(input, id);
-      if (!check.ok) return check;
-      const relatedIds = cleanRelatedIds(input.relatedIds, id);
-      const resubmitted: Slang = { ...target, slug: slugify(input.word), word: input.word.trim(), relatedIds, status: "pending" };
-      setState((s) => ({
-        ...s,
-        notifications: [makeNotification(resubmitted, "submitted"), ...s.notifications],
-        slangs: s.slangs.map((x) =>
-          x.id === id
-            ? {
-                ...x,
-                slug: slugify(input.word),
-                word: input.word.trim(),
-                meaning: input.meaning.trim(),
-                example: input.example.trim(),
-                origin: input.origin.trim(),
-                category: input.category,
-                relatedIds,
-                status: "pending" as const,
-                createdAt: new Date().toISOString(),
-                reviewedAt: undefined,
-                reviewedBy: undefined,
-                rejectionReason: undefined,
-              }
-            : x,
-        ),
-      }));
-      pushToast("Resubmitted for review.");
-      return { ok: true };
+    async (id: string, input: SubmitInput): Promise<Result> => {
+      try {
+        await api(`/api/slangs/${id}`, { method: "PUT", body: JSON.stringify(input) });
+        await refresh();
+        pushToast("Sent back for review.");
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
     },
-    [currentUser, state.slangs, validate, cleanRelatedIds, pushToast],
+    [pushToast, refresh],
   );
 
   const approve = useCallback(
-    (id: string): Result => {
-      if (currentUser?.role !== "admin") return { ok: false, error: "Only admins can approve words." };
-      const target = state.slangs.find((x) => x.id === id);
-      if (!target) return { ok: false, error: "That word no longer exists." };
-      if (target.status === "approved") return { ok: false, error: "That word is already approved." };
-      // Same content rules as submitting, plus a check that it won't clash with a word already live.
-      const check = validate(
-        { word: target.word, meaning: target.meaning, example: target.example, origin: target.origin, category: target.category },
-        id,
-      );
-      if (!check.ok) return check;
-      if (!state.categories.includes(target.category)) return { ok: false, error: "Pick a valid category before approving." };
-      if (state.slangs.some((x) => x.id !== id && x.status === "approved" && x.slug === slugify(target.word)))
-        return { ok: false, error: "A word with the same spelling is already live in the archive." };
-      setState((s) => ({
-        ...s,
-        notifications: [makeNotification(target, "approved"), ...s.notifications],
-        slangs: s.slangs.map((x) =>
-          x.id === id
-            ? { ...x, status: "approved" as const, reviewedAt: new Date().toISOString(), reviewedBy: currentUser.id, rejectionReason: undefined }
-            : x,
-        ),
-      }));
-      pushToast("Approved. It's now live in the archive.");
-      return { ok: true };
+    async (id: string): Promise<Result> => {
+      try {
+        await api(`/api/admin/slangs/${id}/approve`, { method: "POST" });
+        await refresh();
+        pushToast("Approved. It's now live in the archive.");
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
     },
-    [currentUser, state.slangs, state.categories, validate, pushToast],
+    [pushToast, refresh],
   );
 
   const reject = useCallback(
     (id: string, reason: string) => {
-      if (currentUser?.role !== "admin") return;
-      const target = state.slangs.find((x) => x.id === id);
-      if (!target || target.status === "rejected") return;
-      setState((s) => ({
-        ...s,
-        notifications: [makeNotification(target, "rejected", reason.trim()), ...s.notifications],
-        slangs: s.slangs.map((x) =>
-          x.id === id
-            ? { ...x, status: "rejected" as const, reviewedAt: new Date().toISOString(), reviewedBy: currentUser.id, rejectionReason: reason.trim() }
-            : x,
-        ),
-      }));
-      pushToast("Rejected. The user will see the reason.", "ok");
+      void (async () => {
+        try {
+          await api(`/api/admin/slangs/${id}/reject`, { method: "POST", body: JSON.stringify({ reason: reason.trim() }) });
+          await refresh();
+          pushToast("Rejected. The user will see the reason.");
+        } catch (error) {
+          pushToast(problem(error), "error");
+        }
+      })();
     },
-    [currentUser, state.slangs, pushToast],
+    [pushToast, refresh],
   );
 
-  // Count a view once per browser session per word.
   const recordView = useCallback((id: string) => {
     try {
       const seen: string[] = JSON.parse(sessionStorage.getItem(VIEWED_KEY) ?? "[]");
       if (seen.includes(id)) return;
       sessionStorage.setItem(VIEWED_KEY, JSON.stringify([...seen, id]));
     } catch {
-      /* ignore */
+      return;
     }
-    setState((s) => ({
-      ...s,
-      slangs: s.slangs.map((x) => (x.id === id && x.status === "approved" ? { ...x, views: x.views + 1 } : x)),
-    }));
+    void api<{ views: number }>(`/api/slangs/${id}/view`, { method: "POST" })
+      .then((body) => {
+        setState((current) => ({
+          ...current,
+          slangs: current.slangs.map((slang) => (slang.id === id ? { ...slang, views: body.views } : slang)),
+        }));
+      })
+      .catch(() => undefined);
   }, []);
 
   const resetDemo = useCallback(() => {
-    try {
-      sessionStorage.removeItem(VIEWED_KEY);
-    } catch {
-      /* ignore */
-    }
-    setState(initialState());
-    pushToast("Demo data reset.");
-  }, [pushToast]);
+    void (async () => {
+      try {
+        sessionStorage.removeItem(VIEWED_KEY);
+      } catch {
+        /* ignore */
+      }
+      try {
+        await api("/api/demo/reset", { method: "POST" });
+        await refresh();
+        pushToast("Demo data reset.");
+      } catch (error) {
+        pushToast(problem(error), "error");
+      }
+    })();
+  }, [pushToast, refresh]);
 
-  const getBySlugFinal = useCallback(
-    (slug: string) => state.slangs.find((s) => s.slug === slug && s.status === "approved"),
+  const markNotificationRead = useCallback((id: string) => {
+    setState((current) => ({
+      ...current,
+      notifications: current.notifications.map((item) => (item.id === id ? { ...item, read: true } : item)),
+    }));
+    void api(`/api/notifications/${id}/read`, { method: "POST" }).catch(() => undefined);
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setState((current) => ({
+      ...current,
+      notifications: current.notifications.map((item) => ({ ...item, read: true })),
+    }));
+    void api("/api/notifications/read-all", { method: "POST" }).catch(() => undefined);
+  }, []);
+
+  const checkCategoryName = useCallback(
+    (raw: string, ignore: string | undefined, allowSimilar: boolean): Result & { name: string } => {
+      const check = checkCategoryRules(raw, state.categories, ignore);
+      if (!check.ok) return { ok: false, error: check.error, name: check.name };
+      if (check.similar && !allowSimilar) {
+        return {
+          ok: false,
+          error: `Looks a lot like "${check.similar}". Check it isn't the same category.`,
+          similar: check.similar,
+          name: check.name,
+        };
+      }
+      return { ok: true, name: check.name };
+    },
+    [state.categories],
+  );
+
+  const addCategory = useCallback(
+    async (raw: string, allowSimilar = false): Promise<Result> => {
+      if (currentUser?.role !== "admin") return { ok: false, error: "Only admins can manage categories." };
+      const check = checkCategoryName(raw, undefined, allowSimilar);
+      if (!check.ok) return check;
+      try {
+        await api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: check.name }) });
+        await refresh();
+        pushToast(`Category "${check.name}" added.`);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [checkCategoryName, currentUser, pushToast, refresh],
+  );
+
+  const renameCategory = useCallback(
+    async (from: string, raw: string, allowSimilar = false): Promise<Result> => {
+      if (currentUser?.role !== "admin") return { ok: false, error: "Only admins can manage categories." };
+      const check = checkCategoryName(raw, from, allowSimilar);
+      if (!check.ok) return check;
+      try {
+        await api("/api/admin/categories", { method: "PATCH", body: JSON.stringify({ current: from, name: check.name }) });
+        await refresh();
+        if (check.name !== from) pushToast(`Renamed "${from}" to "${check.name}".`);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [checkCategoryName, currentUser, pushToast, refresh],
+  );
+
+  const removeCategory = useCallback(
+    async (name: string, moveTo: string): Promise<Result> => {
+      if (currentUser?.role !== "admin") return { ok: false, error: "Only admins can manage categories." };
+      try {
+        const body = await api<{ moved: number }>("/api/admin/categories/remove", {
+          method: "POST",
+          body: JSON.stringify({ name, moveTo }),
+        });
+        await refresh();
+        const moved = body.moved ?? 0;
+        pushToast(moved ? `Removed "${name}". ${moved} word${moved === 1 ? "" : "s"} moved to "${moveTo}".` : `Removed "${name}".`);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [currentUser, pushToast, refresh],
+  );
+
+  const updateSlang = useCallback(
+    async (id: string, input: SubmitInput): Promise<Result> => {
+      try {
+        await api(`/api/admin/slangs/${id}`, { method: "PUT", body: JSON.stringify(input) });
+        await refresh();
+        pushToast(`Saved changes to "${input.word.trim()}".`);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [pushToast, refresh],
+  );
+
+  const deleteSlang = useCallback(
+    async (id: string): Promise<Result> => {
+      const target = state.slangs.find((slang) => slang.id === id);
+      try {
+        await api(`/api/admin/slangs/${id}`, { method: "DELETE" });
+        await refresh();
+        pushToast(`Deleted "${target?.word ?? "word"}".`);
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [pushToast, refresh, state.slangs],
+  );
+
+  const getBySlug = useCallback(
+    (slug: string) => state.slangs.find((slang) => slang.slug === slug && slang.status === "approved"),
     [state.slangs],
   );
 
@@ -605,7 +595,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       const out: Ad[] = [];
       for (const id of ids) {
-        const ad = pool.find((a) => a.id === id);
+        const ad = pool.find((item) => item.id === id);
         if (!ad) continue;
         if (draft ? ad.active : isAdLive(ad, now)) out.push(ad);
       }
@@ -614,215 +604,108 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [state.ads, state.publishedAds, state.adPlacements, state.publishedPlacements],
   );
 
-  const createAd = useCallback((name: string, size: AdSize): string => {
-    const ad: Ad = {
-      id: `ad-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
-      name: name.trim(),
-      size,
-      active: true,
-      createdAt: new Date().toISOString(),
-      creatives: [],
-    };
-    setState((s) => ({ ...s, ads: [...s.ads, ad] }));
-    pushToast(`Ad "${ad.name}" created.`);
-    return ad.id;
-  }, [pushToast]);
+  const createAd = useCallback(
+    async (name: string, size: AdSize): Promise<string> => {
+      try {
+        await flushAdPatches();
+        const saved = await api<Ad>("/api/ads", { method: "POST", body: JSON.stringify({ name: name.trim(), size }) });
+        setState((current) => ({ ...current, ads: [...current.ads, saved] }));
+        pushToast(`Ad "${saved.name}" created.`);
+        return saved.id;
+      } catch (error) {
+        pushToast(problem(error), "error");
+        return "";
+      }
+    },
+    [flushAdPatches, pushToast],
+  );
 
   const updateAd = useCallback(
-    (
-      id: string,
-      updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH" | "creatives" | "startsAt" | "durationDays">>,
-    ) => {
-      setState((s) => ({
-        ...s,
-        ads: s.ads.map((a) => {
-          if (a.id !== id) return a;
-          const next: Ad = { ...a, ...updates };
-          // Clearing a field sends undefined: drop the key so it doesn't linger.
-          for (const k of Object.keys(updates) as (keyof typeof updates)[]) {
-            if (updates[k] === undefined) delete (next as unknown as Json)[k];
-          }
-          return next;
-        }),
+    (id: string, updates: Partial<Pick<Ad, "name" | "size" | "customW" | "customH" | "creatives" | "startsAt" | "durationDays">>) => {
+      setState((current) => ({
+        ...current,
+        ads: current.ads.map((ad) => (ad.id === id ? { ...ad, ...updates } : ad)),
       }));
+      queueAdPatch(id, updates);
     },
-    [],
+    [queueAdPatch],
   );
 
-  const toggleAd = useCallback((id: string) => {
-    setState((s) => ({
-      ...s,
-      ads: s.ads.map((a) => a.id === id ? { ...a, active: !a.active } : a),
-    }));
-  }, []);
-
-  const deleteAd = useCallback((id: string) => {
-    setState((s) => {
-      const strip = (p: Record<string, string[]>) => {
-        const out: Record<string, string[]> = {};
-        for (const [zone, ids] of Object.entries(p)) {
-          const rest = ids.filter((x) => x !== id);
-          if (rest.length) out[zone] = rest;
-        }
-        return out;
-      };
-      // Live copy stays until the next publish, so deleting a draft never changes the public site early.
-      return { ...s, ads: s.ads.filter((a) => a.id !== id), adPlacements: strip(s.adPlacements) };
-    });
-    pushToast("Ad deleted.");
-  }, [pushToast]);
-
-  // Ad Manager edits are drafts; public pages only change when the admin publishes.
-  const publishPlacements = useCallback(() => {
-    setState((s) => ({
-      ...s,
-      publishedAds: s.ads.map((a) => ({ ...a })),
-      publishedPlacements: Object.fromEntries(Object.entries(s.adPlacements).map(([z, ids]) => [z, [...ids]])),
-    }));
-  }, []);
-
-  const placeAd = useCallback((zone: string, adId: string) => {
-    setState((s) => {
-      const cur = s.adPlacements[zone] ?? [];
-      if (cur.includes(adId)) return s;
-      return { ...s, adPlacements: { ...s.adPlacements, [zone]: [...cur, adId] } };
-    });
-  }, []);
-
-  const removeAdFromZone = useCallback((zone: string, adId?: string) => {
-    setState((s) => {
-      const placements = { ...s.adPlacements };
-      const rest = adId ? (placements[zone] ?? []).filter((x) => x !== adId) : [];
-      if (rest.length) placements[zone] = rest;
-      else delete placements[zone];
-      return { ...s, adPlacements: placements };
-    });
-  }, []);
-
-  // ---------- Word Library (admin) ----------
-  const isAdmin = currentUser?.role === "admin";
-
-  /**
-   * Category rules live in lib/categories.ts (shared with the form hints).
-   * A name that only looks like an existing one (plural, one typo) needs allowSimilar to go through.
-   */
-  const checkCategoryName = useCallback(
-    (raw: string, ignore: string | undefined, allowSimilar: boolean): Result & { name: string } => {
-      const check = checkCategoryRules(raw, state.categories, ignore);
-      if (!check.ok) return { ok: false, error: check.error, name: check.name };
-      if (check.similar && !allowSimilar)
-        return { ok: false, error: `Looks a lot like "${check.similar}". Check it isn't the same category.`, similar: check.similar, name: check.name };
-      return { ok: true, name: check.name };
-    },
-    [state.categories],
-  );
-
-  const addCategory = useCallback(
-    (raw: string, allowSimilar = false): Result => {
-      if (!isAdmin) return { ok: false, error: "Only admins can manage categories." };
-      const check = checkCategoryName(raw, undefined, allowSimilar);
-      if (!check.ok) return check;
-      const name = check.name;
-      setState((s) => ({ ...s, categories: [...s.categories, name] }));
-      pushToast(`Category "${name}" added.`);
-      return { ok: true };
-    },
-    [isAdmin, checkCategoryName, pushToast],
-  );
-
-  const renameCategory = useCallback(
-    (from: string, raw: string, allowSimilar = false): Result => {
-      if (!isAdmin) return { ok: false, error: "Only admins can manage categories." };
-      if (!state.categories.includes(from)) return { ok: false, error: "That category no longer exists." };
-      const check = checkCategoryName(raw, from, allowSimilar);
-      if (!check.ok) return check;
-      const to = check.name;
-      if (to === from) return { ok: true };
-      // Every word in the old category moves with it, so nothing is lost.
-      setState((s) => ({
-        ...s,
-        categories: s.categories.map((c) => (c === from ? to : c)),
-        slangs: s.slangs.map((x) => (x.category === from ? { ...x, category: to } : x)),
+  const toggleAd = useCallback(
+    (id: string) => {
+      setState((current) => ({
+        ...current,
+        ads: current.ads.map((ad) => (ad.id === id ? { ...ad, active: !ad.active } : ad)),
       }));
-      pushToast(`Renamed "${from}" to "${to}".`);
-      return { ok: true };
+      void api<Ad>(`/api/ads/${id}/toggle`, { method: "POST" }).catch(() => pushToast("The ad could not be saved.", "error"));
     },
-    [isAdmin, state.categories, checkCategoryName, pushToast],
+    [pushToast],
   );
 
-  const removeCategory = useCallback(
-    (name: string, moveTo: string): Result => {
-      if (!isAdmin) return { ok: false, error: "Only admins can manage categories." };
-      if (!state.categories.includes(name)) return { ok: false, error: "That category no longer exists." };
-      if (state.categories.length <= 1) return { ok: false, error: "Keep at least one category." };
-      if (moveTo === name || !state.categories.includes(moveTo)) return { ok: false, error: "Pick another category for its words." };
-      const moved = state.slangs.filter((x) => x.category === name).length;
-      setState((s) => ({
-        ...s,
-        categories: s.categories.filter((c) => c !== name),
-        slangs: s.slangs.map((x) => (x.category === name ? { ...x, category: moveTo } : x)),
-      }));
-      pushToast(moved ? `Removed "${name}". ${moved} word${moved === 1 ? "" : "s"} moved to "${moveTo}".` : `Removed "${name}".`);
-      return { ok: true };
-    },
-    [isAdmin, state.categories, state.slangs, pushToast],
-  );
-
-  const updateSlang = useCallback(
-    (id: string, input: SubmitInput): Result => {
-      if (!isAdmin) return { ok: false, error: "Only admins can edit words." };
-      const target = state.slangs.find((x) => x.id === id);
-      if (!target) return { ok: false, error: "That word no longer exists." };
-      const check = validate(input, id);
-      if (!check.ok) return check;
-      const slug = slugify(input.word);
-      const relatedIds = cleanRelatedIds(input.relatedIds, id);
-      setState((s) => ({
-        ...s,
-        slangs: s.slangs.map((x) =>
-          x.id === id
-            ? {
-                ...x,
-                slug,
-                word: input.word.trim(),
-                meaning: input.meaning.trim(),
-                example: input.example.trim(),
-                origin: input.origin.trim(),
-                category: input.category,
-                relatedIds,
-              }
-            : x,
+  const deleteAd = useCallback(
+    (id: string) => {
+      setState((current) => ({
+        ...current,
+        ads: current.ads.filter((ad) => ad.id !== id),
+        adPlacements: Object.fromEntries(
+          Object.entries(current.adPlacements)
+            .map(([zone, ids]) => [zone, ids.filter((item) => item !== id)] as const)
+            .filter(([, ids]) => ids.length),
         ),
-        // Keep notification links pointing at the word if its spelling changed.
-        notifications: s.notifications.map((n) => (n.slangId === id ? { ...n, slug } : n)),
       }));
-      pushToast(`Saved changes to "${input.word.trim()}".`);
-      return { ok: true };
+      void api(`/api/ads/${id}`, { method: "DELETE" }).catch(() => pushToast("The ad could not be deleted.", "error"));
     },
-    [isAdmin, state.slangs, validate, cleanRelatedIds, pushToast],
+    [pushToast],
   );
 
-  const deleteSlang = useCallback(
-    (id: string): Result => {
-      if (!isAdmin) return { ok: false, error: "Only admins can delete words." };
-      const target = state.slangs.find((x) => x.id === id);
-      if (!target) return { ok: false, error: "That word no longer exists." };
-      setState((s) => ({
-        ...s,
-        slangs: s.slangs
-          .filter((x) => x.id !== id)
-          .map((x) => {
-            if (!x.relatedIds?.includes(id)) return x;
-            const rest = x.relatedIds.filter((r) => r !== id);
-            return { ...x, relatedIds: rest.length ? rest : undefined };
-          }),
-        notifications: s.notifications.filter((n) => n.slangId !== id),
-      }));
-      pushToast(`Deleted "${target.word}".`);
-      return { ok: true };
+  const placeAd = useCallback(
+    (zone: string, adId: string) => {
+      setState((current) => {
+        const existing = current.adPlacements[zone] ?? [];
+        if (existing.includes(adId)) return current;
+        return { ...current, adPlacements: { ...current.adPlacements, [zone]: [...existing, adId] } };
+      });
+      void api(`/api/ads/placements/${encodeURIComponent(zone)}`, { method: "PUT", body: JSON.stringify({ adId }) }).catch(() =>
+        pushToast("The slot could not be saved.", "error"),
+      );
     },
-    [isAdmin, state.slangs, pushToast],
+    [pushToast],
   );
+
+  const removeAdFromZone = useCallback(
+    (zone: string, adId?: string) => {
+      setState((current) => {
+        const placements = { ...current.adPlacements };
+        const rest = adId ? (placements[zone] ?? []).filter((item) => item !== adId) : [];
+        if (rest.length) placements[zone] = rest;
+        else delete placements[zone];
+        return { ...current, adPlacements: placements };
+      });
+      const query = adId ? `?adId=${encodeURIComponent(adId)}` : "";
+      void api(`/api/ads/placements/${encodeURIComponent(zone)}${query}`, { method: "DELETE" }).catch(() =>
+        pushToast("The slot could not be saved.", "error"),
+      );
+    },
+    [pushToast],
+  );
+
+  const publishPlacements = useCallback(async (): Promise<boolean> => {
+    try {
+      await flushAdPatches();
+      const body = await api<{ published: boolean; issues: { message: string }[]; state: AdsState | null }>("/api/ads/publish", {
+        method: "POST",
+      });
+      if (!body.published || !body.state) {
+        pushToast(body.issues?.[0]?.message ?? "Couldn't publish these ads.", "error");
+        return false;
+      }
+      setState((current) => ({ ...current, ...body.state }));
+      return true;
+    } catch (error) {
+      pushToast(problem(error), "error");
+      return false;
+    }
+  }, [flushAdPatches, pushToast]);
 
   const value: Store = {
     ready,
@@ -845,7 +728,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     adPlacements: state.adPlacements,
     publishedPlacements: state.publishedPlacements,
     getUser,
-    getBySlug: getBySlugFinal,
+    getBySlug,
     getZoneAds,
     login,
     signup,
@@ -877,7 +760,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 }
 
 export function useStore(): Store {
-  const ctx = useContext(StoreContext);
-  if (!ctx) throw new Error("useStore must be used inside <StoreProvider>");
-  return ctx;
+  const store = useContext(StoreContext);
+  if (!store) throw new Error("useStore must be used within StoreProvider");
+  return store;
 }

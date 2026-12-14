@@ -16,13 +16,26 @@ npm run typecheck
 
 ### Backend (`backend/`, optional local FastAPI scaffold)
 
-```bash
+On Windows, use these PowerShell commands:
+
+```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000   # http://localhost:8000/docs
+uvicorn app.main:app --reload --port 8000
 ```
+
+If PowerShell blocks `Activate.ps1`, run this once in that window, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+The API is at `http://localhost:8000`. Swagger is at `http://localhost:8000/docs`.
+
+Database keys stay in `backend/.env` only. That file is ignored by Git. Copy `backend/.env.example` if you need a new one, then paste the Supabase values from the dashboard. Do not commit `.env`, and do not put the service role key in the frontend.
 
 ## Demo accounts (password: `demo1234`)
 
@@ -57,6 +70,8 @@ frontend/
 backend/
   app/              FastAPI app (routers, schemas, services, local repository + seed)
   tests/            pytest test suite
+database/
+  migrations/       SQL files to run in the Supabase SQL editor, in numeric order
 ```
 
 See `AGENTS.md` for the product rules and UI conventions.

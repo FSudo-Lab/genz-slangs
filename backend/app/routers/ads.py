@@ -70,8 +70,8 @@ def create_ad(
         created_at=now_iso(),
         creatives=[],
     )
-    repo.save_ads_state(ads=[*state.ads, ad])
-    return ad
+    saved = repo.save_ads_state(ads=[*state.ads, ad])
+    return saved.ads[-1]
 
 
 @router.patch("/{ad_id}", response_model=Ad)

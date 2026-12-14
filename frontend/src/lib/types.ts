@@ -78,6 +78,8 @@ export interface Result {
   error?: string;
   /** Category checks: an existing category the new name looks like. The caller can confirm and retry. */
   similar?: string;
+  /** Set after a successful login so the screen can greet the account. */
+  username?: string;
 }
 
 export type AdSize = "leaderboard" | "rectangle" | "banner";

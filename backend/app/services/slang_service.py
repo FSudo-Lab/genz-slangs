@@ -6,7 +6,6 @@ from fastapi import HTTPException, status
 from app.core.utils import now_iso, slugify
 from app.repositories import DataRepository
 from app.schemas import (
-    CATEGORIES,
     AppNotification,
     LeaderRow,
     LeaderboardResponse,
@@ -65,7 +64,8 @@ def validate_submission(repo: DataRepository, data: SubmitInput, ignore_id: str 
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Meaning needs at least 10 characters.")
     if len(data.example.strip()) < 5:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Add an example sentence.")
-    if data.category not in CATEGORIES:
+    known = {name.lower() for name in repo.list_categories()}
+    if data.category.strip().lower() not in known:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Pick a valid category.")
 
     slug = slugify(word)

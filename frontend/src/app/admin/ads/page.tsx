@@ -459,10 +459,12 @@ export default function AdminAdsPage() {
   };
 
   const doPublish = () => {
-    publishPlacements();
+    void publishPlacements().then((ok) => {
+      if (!ok) return;
     reload();
     setPublishIssues(null);
     pushToast("Changes published!");
+    });
   };
 
   // Check the draft first: errors block, warnings ask for a second look.
@@ -481,13 +483,14 @@ export default function AdminAdsPage() {
   const handleCreate = () => {
     if (!newName.trim()) return;
     // Ads have no size of their own any more: each slot decides it.
-    const id = createAd(newName, "leaderboard");
-    setNewName("");
-    setShowCreator(false);
-    // Jump straight to the editor so the creative, link and dates can be filled in.
-    setSelectedZoneKey(null);
-    setSelectedAdId(id);
-    setMobileTab("inspector");
+    void createAd(newName, "leaderboard").then((id) => {
+      if (!id) return;
+      setNewName("");
+      setShowCreator(false);
+      setSelectedZoneKey(null);
+      setSelectedAdId(id);
+      setMobileTab("inspector");
+    });
   };
 
   const openAdEditor = (id: string) => {

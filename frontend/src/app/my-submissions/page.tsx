@@ -187,7 +187,9 @@ function Content() {
               onCancel={() => setEditingId(null)}
               onSubmit={(input) => {
                 const res = resubmit(editing.id, input);
-                if (res.ok) setEditingId(null);
+                void Promise.resolve(res).then((done) => {
+                  if (done.ok) setEditingId(null);
+                });
                 return res;
               }}
             />

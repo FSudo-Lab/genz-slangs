@@ -6,15 +6,7 @@ from pydantic.alias_generators import to_camel
 
 Role = Literal["user", "admin"]
 SlangStatus = Literal["pending", "approved", "rejected"]
-Category = Literal[
-    "Vibes",
-    "Internet",
-    "Relationships",
-    "Compliments",
-    "Pinoy",
-    "Gaming",
-    "Other",
-]
+Category = str
 CATEGORIES: tuple[Category, ...] = (
     "Vibes",
     "Internet",

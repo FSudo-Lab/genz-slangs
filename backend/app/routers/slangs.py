@@ -5,11 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.dependencies import get_current_user, get_repo, require_admin
 from app.repositories import DataRepository
 from app.schemas import RejectRequest, Slang, SubmitInput, UserInDB, ViewResponse
+from app.core.utils import slugify
 from app.services.slang_service import (
     approve_slang,
+    clean_related_ids,
     reject_slang,
     resubmit_slang,
     submit_slang,
+    validate_submission,
 )
 
 router = APIRouter(tags=["Slangs"])
@@ -130,3 +133,42 @@ def reject_submission(
 ) -> Slang:
     """Reject a submission with a required reason."""
     return reject_slang(repo, admin, slang_id, payload.reason)
+
+
+@router.put("/api/admin/slangs/{slang_id}", response_model=Slang)
+def update_published_slang(
+    slang_id: str,
+    payload: SubmitInput,
+    _admin: UserInDB = Depends(require_admin),
+    repo: DataRepository = Depends(get_repo),
+) -> Slang:
+    """Edit a slang entry in the Word Library without changing its review status."""
+    target = repo.get_slang_by_id(slang_id)
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That word no longer exists.")
+    slug = validate_submission(repo, payload, ignore_id=slang_id)
+    updated = target.model_copy(
+        update={
+            "slug": slug or slugify(payload.word),
+            "word": payload.word.strip(),
+            "meaning": payload.meaning.strip(),
+            "example": payload.example.strip(),
+            "origin": payload.origin.strip(),
+            "category": payload.category,
+            "related_ids": clean_related_ids(repo, payload.related_ids, slang_id),
+        }
+    )
+    return repo.update_slang(updated)
+
+
+@router.delete("/api/admin/slangs/{slang_id}")
+def delete_published_slang(
+    slang_id: str,
+    _admin: UserInDB = Depends(require_admin),
+    repo: DataRepository = Depends(get_repo),
+) -> dict[str, bool]:
+    """Remove a slang entry from the archive."""
+    if not repo.get_slang_by_id(slang_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That word no longer exists.")
+    repo.delete_slang(slang_id)
+    return {"ok": True}

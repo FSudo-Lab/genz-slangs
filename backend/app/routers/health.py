@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends
 from app.core.config import Settings, get_settings
+from app.dependencies import supabase_enabled
 from app.dependencies import get_repo
 from app.repositories import DataRepository
 
@@ -14,12 +15,19 @@ def health(settings: Settings = Depends(get_settings)) -> dict[str, str]:
     return {
         "status": "ok",
         "service": settings.app_name,
-        "storage": "local-json" if settings.resolved_db_path else "in-memory",
+        "storage": "supabase" if supabase_enabled(settings) else "local-json" if settings.resolved_db_path else "in-memory",
     }
 
 
 @router.post("/api/demo/reset")
-def reset_demo(repo: DataRepository = Depends(get_repo)) -> dict[str, bool]:
-    """Reset the local demo dataset back to initial seed data."""
+def reset_demo(
+    repo: DataRepository = Depends(get_repo),
+    settings: Settings = Depends(get_settings),
+) -> dict[str, bool]:
+    """Reset dictionary content. Supabase keeps accounts and reloads the demo words."""
     repo.reset_demo()
+    if supabase_enabled(settings):
+        from app.seed_cloud import load_seed_content
+
+        load_seed_content()
     return {"ok": True}

@@ -30,8 +30,16 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
+On Windows, use the commands above. If PowerShell blocks `Activate.ps1`, run this once in that window, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
 - Health check: `http://localhost:8000/health`
 - Swagger UI: `http://localhost:8000/docs`
+- Secrets: copy `.env.example` to `.env` and paste the Supabase values there. `.env` is gitignored. Never commit it, and never put the service role key in the frontend.
 - Demo accounts (password `demo1234`): `admin@genarchives.test`, `kyla@genarchives.test`
 
 ## Run tests

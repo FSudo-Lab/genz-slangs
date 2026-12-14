@@ -33,7 +33,9 @@ export default function SubmitPage() {
               onChange={setDraft}
               onSubmit={(input) => {
                 const res = submit(input);
-                if (res.ok) router.push("/my-submissions");
+                void Promise.resolve(res).then((done) => {
+                  if (done.ok) router.push("/my-submissions");
+                });
                 return res;
               }}
             />

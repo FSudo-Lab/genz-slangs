@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from app.core.config import Settings, get_settings
 from app.dependencies import get_repo
 from app.main import create_app
 from app.repositories import LocalJsonRepository
@@ -13,6 +14,13 @@ def client() -> TestClient:
     repo = LocalJsonRepository(db_path=None)
     app = create_app()
     app.dependency_overrides[get_repo] = lambda: repo
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None,
+        supabase_url=None,
+        supabase_anon_key=None,
+        supabase_service_role_key=None,
+        supabase_jwt_secret=None,
+    )
     with TestClient(app) as test_client:
         yield test_client
 
