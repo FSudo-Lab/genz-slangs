@@ -99,3 +99,37 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - Words per page is fixed at 12.
 - The page is remembered in session storage only, so it resets in a new tab or session. Page numbers are not in the URL, so a link cannot point to a specific page.
 - Physical-device checks were not run.
+
+## GA-16 — Implement Category Management in Word Library (revision: confirm before adding a category)
+
+- Priority: Medium. Type: Revision. Role: Admin.
+- Ticket branch: `feature/GA-16-Implement-Category-Management-in-Word-Library`. Base: `development` at `819c54e`, merged into the branch for this revision.
+- Evidence: The Word Library's **Add** button saved a new category straight away. The revision asks for a validation pop-up before the category is added.
+
+### Implementation
+
+- Clicking **Add** now validates the name first, using the same rules as before (`checkCategoryName` in `lib/categories.ts`).
+  - Empty, too short, too long, invalid characters, the reserved name "All", or a duplicate (ignoring case, spaces and punctuation): the error shows under the field and no pop-up opens. Duplicates and invalid names keep the button disabled while typing, as before.
+  - A valid name opens a pop-up: **Add “Name”?** It lists the checks that passed (length and characters, not a duplicate, not similar) and explains the category will appear right away in the filters and the submit and edit forms.
+- A similar name (plural or one letter off, for example "Vibe" vs "Vibes") shows a warning line in the pop-up, and the confirm button reads **Add anyway**. Otherwise it reads **Yes, add**. The live hint under the field now says the admin will be asked to confirm.
+- **Cancel**, a click on the backdrop, or **Escape** closes the pop-up without adding anything and keeps the typed name. Confirming adds the category, clears the field, jumps to the page where it lands, and shows the success message. The store runs the same checks again on save.
+
+### Files changed
+
+- `frontend/src/app/admin/library/page.tsx` splits adding into validate (`submitNewCat`) and confirm (`confirmAddCat`) and adds the pop-up.
+- `frontend/src/app/globals.css` adds the pop-up checklist styles (`.cat-confirm-checks`).
+- `docs/context-file-tickets.md` records the revision.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser as admin:
+  - A blank name showed "Enter a category name." and no pop-up.
+  - "Food" opened the pop-up with three passed checks and **Yes, add**. Cancel closed it, left the list unchanged, and kept "Food" in the field. Confirming added Food, cleared the field and showed "Category "Food" added."
+  - "Vibe" showed the similar-name hint, then a pop-up with the warning and **Add anyway**. Escape closed it without adding.
+  - "vibes" kept the Add button disabled with ""Vibes" already exists."
+- No database, API, or dependency changes.
+
+### Pending
+
+- The pop-up was checked in the narrow browser pane. Physical-device checks were not run.
