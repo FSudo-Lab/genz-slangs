@@ -41,3 +41,24 @@ class AuthResponse(CamelModel):
     access_token: str
     token_type: str = "bearer"
     user: UserPublic
+    is_new_user: bool = False
+
+
+class GoogleConfigResponse(CamelModel):
+    """Google sign-in configuration returned to the frontend."""
+
+    mode: str
+    authorize_url: str | None = None
+
+
+class GoogleCallbackRequest(CamelModel):
+    """Supabase OAuth access token received after Google redirect."""
+
+    access_token: str = Field(min_length=1)
+
+
+class GoogleLocalRequest(CamelModel):
+    """Local dev Google sign-in payload when Supabase is not configured."""
+
+    email: str = Field(min_length=3)
+    name: str | None = None
