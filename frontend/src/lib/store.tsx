@@ -57,6 +57,9 @@ interface Store {
   getZoneAds: (zone: string, draft?: boolean) => Ad[];
   login: (email: string, password: string) => Promise<Result>;
   signup: (username: string, email: string, password: string) => Promise<Result>;
+  getGoogleAuthConfig: (redirectTo: string) => Promise<{ mode: "supabase" | "local"; authorizeUrl?: string | null }>;
+  loginWithGoogle: (email: string, name?: string) => Promise<Result & { isNewUser?: boolean }>;
+  completeGoogleSupabase: (accessToken: string) => Promise<Result & { isNewUser?: boolean }>;
   logout: () => void;
   /** GA-28: email a reset link (the reply never says whether the email has an account). */
   forgotPassword: (email: string) => Promise<Result>;
@@ -372,6 +375,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     },
     [pushToast, refresh],
+  );
+
+  const getGoogleAuthConfig = useCallback(async (redirectTo: string) => {
+    const query = new URLSearchParams({ redirect_to: redirectTo }).toString();
+    return api<{ mode: "supabase" | "local"; authorizeUrl?: string | null }>(`/api/auth/google/config?${query}`);
+  }, []);
+
+  const finishGoogleAuth = useCallback(
+    async (body: { accessToken: string; user: Omit<User, "password">; isNewUser?: boolean }): Promise<Result & { isNewUser?: boolean }> => {
+      setToken(body.accessToken);
+      const loaded = await refresh();
+      const username = body.user.username;
+      if (body.isNewUser) {
+        pushToast(`Account created. Welcome, ${username}!`);
+      } else {
+        const unread = loaded.unread;
+        pushToast(
+          unread > 0
+            ? `Welcome back, ${username}! You have ${unread} new notification${unread === 1 ? "" : "s"}.`
+            : `Welcome back, ${username}!`,
+        );
+      }
+      return { ok: true, username, isNewUser: Boolean(body.isNewUser) };
+    },
+    [pushToast, refresh],
+  );
+
+  const loginWithGoogle = useCallback(
+    async (email: string, name?: string): Promise<Result & { isNewUser?: boolean }> => {
+      try {
+        const body = await api<{ accessToken: string; user: Omit<User, "password">; isNewUser?: boolean }>("/api/auth/google", {
+          method: "POST",
+          body: JSON.stringify({ email: email.trim().toLowerCase(), name: name?.trim() || undefined }),
+        });
+        return finishGoogleAuth(body);
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [finishGoogleAuth],
+  );
+
+  const completeGoogleSupabase = useCallback(
+    async (accessToken: string): Promise<Result & { isNewUser?: boolean }> => {
+      try {
+        const body = await api<{ accessToken: string; user: Omit<User, "password">; isNewUser?: boolean }>("/api/auth/google/callback", {
+          method: "POST",
+          body: JSON.stringify({ accessToken }),
+        });
+        return finishGoogleAuth(body);
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [finishGoogleAuth],
   );
 
   const logout = useCallback(() => {
@@ -780,6 +838,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     getZoneAds,
     login,
     signup,
+    getGoogleAuthConfig,
+    loginWithGoogle,
+    completeGoogleSupabase,
     logout,
     forgotPassword,
     resetPassword,

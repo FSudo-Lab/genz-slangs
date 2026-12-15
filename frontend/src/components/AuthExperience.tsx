@@ -229,6 +229,63 @@ interface FaceProps {
   onDone: (name: string, kind: Mode) => void;
   onSwitch: (m: Mode) => void;
   busy: boolean;
+  onGoogle: (trigger: HTMLElement | null) => void;
+  googleBusy: boolean;
+  googleError: string | null;
+}
+
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3.02h3.88c2.27-2.09 3.54-5.17 3.54-8.89Z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3.02c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.12A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.28 14.27A7.22 7.22 0 0 1 4.9 12c0-.79.14-1.56.38-2.27V6.61H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4-3.12Z" />
+      <path fill="#EA4335" d="M12 4.78c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.12c.95-2.84 3.6-4.95 6.72-4.95Z" />
+    </svg>
+  );
+}
+
+function GoogleAuthBlock({
+  disabled,
+  loading,
+  error,
+  onClick,
+}: {
+  disabled: boolean;
+  loading: boolean;
+  error: string | null;
+  onClick: (trigger: HTMLElement | null) => void;
+}) {
+  return (
+    <div className="a-google-wrap">
+      <div className="a-or" aria-hidden="true">
+        <span>or</span>
+      </div>
+      {error && (
+        <div className="a-error" role="alert">
+          {error}
+        </div>
+      )}
+      <button
+        type="button"
+        className={`a-google ${loading ? "loading" : ""}`}
+        disabled={disabled || loading}
+        onClick={(e) => onClick(e.currentTarget)}
+      >
+        {loading ? (
+          <>
+            <span className="spin" aria-hidden="true" />
+            Connecting to Google…
+          </>
+        ) : (
+          <>
+            <GoogleIcon />
+            <span>Sign in with Google</span>
+          </>
+        )}
+      </button>
+    </div>
+  );
 }
 
 interface TermsProps {
@@ -245,7 +302,7 @@ function loginParam(name: string): boolean {
   return new URLSearchParams(window.location.search).get(name) === "1";
 }
 
-function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
+function LoginFace({ active, played, onDone, onSwitch, busy, onGoogle, googleBusy, googleError }: FaceProps) {
   const { login, forgotPassword } = useStore();
   const [view, setView] = useState<LoginView>("login");
   const [resetDone, setResetDone] = useState(false);
@@ -405,6 +462,7 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
               </div>
             </fieldset>
           </form>
+          <GoogleAuthBlock disabled={locked} loading={googleBusy} error={googleError} onClick={onGoogle} />
           <div className="a-foot in-up" style={{ ["--i" as string]: 4 } as CSSProperties}>
             <button type="button" className="a-link" onClick={() => { setView("forgot"); setFieldErr({}); setError(null); }} disabled={locked}>
               Forgot password?
@@ -480,7 +538,7 @@ function LoginFace({ active, played, onDone, onSwitch, busy }: FaceProps) {
   );
 }
 
-function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed, openTerms }: FaceProps & TermsProps) {
+function SignupFace({ active, played, onDone, onSwitch, busy, onGoogle, googleBusy, googleError, agreed, setAgreed, openTerms }: FaceProps & TermsProps) {
   const { signup } = useStore();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -677,6 +735,7 @@ function SignupFace({ active, played, onDone, onSwitch, busy, agreed, setAgreed,
           <MagneticButton disabled={busy} loading={pending} loadingText="Creating account…">Create account</MagneticButton>
         </fieldset>
       </form>
+      <GoogleAuthBlock disabled={locked} loading={googleBusy} error={googleError} onClick={onGoogle} />
       <p className="a-note">
         Already have an account? <button type="button" onClick={() => onSwitch("login")} disabled={locked}>Log in</button>
       </p>
@@ -695,6 +754,143 @@ function Tabs({ onSwitch }: { onSwitch: (m: Mode) => void }) {
       <button type="button" onClick={() => onSwitch("signup")}>
         Sign up
       </button>
+    </div>
+  );
+}
+
+/* ---------- local Google account chooser (used only when Supabase OAuth is not configured) ---------- */
+function GoogleDialog({
+  onClose,
+  onSuccess,
+}: {
+  onClose: () => void;
+  onSuccess: (name: string, isNew: boolean) => void;
+}) {
+  const { users, loginWithGoogle } = useStore();
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose, submitting]);
+
+  const signInEmail = async (targetEmail: string, displayName?: string) => {
+    const clean = targetEmail.trim().toLowerCase();
+    if (!clean || !EMAIL_RE.test(clean)) {
+      setErr("Enter a valid Google email address.");
+      return;
+    }
+    setErr(null);
+    setSubmitting(true);
+    const res = await loginWithGoogle(clean, displayName);
+    setSubmitting(false);
+    if (!res.ok) {
+      setErr(res.error ?? "Google sign-in failed. Try again.");
+      return;
+    }
+    onSuccess(res.username ?? clean.split("@")[0], Boolean(res.isNewUser));
+  };
+
+  const quickUsers = users.filter((u) => Boolean(u.email)).slice(0, 4);
+
+  return (
+    <div className="a-modal" onClick={() => !submitting && onClose()}>
+      <div className="a-dialog" role="dialog" aria-modal="true" aria-labelledby="g-dialog-title" onClick={(e) => e.stopPropagation()}>
+        <div className="a-dialog-head">
+          <div className="g-head-brand">
+            <GoogleIcon />
+            <h2 id="g-dialog-title">Sign in with Google</h2>
+          </div>
+          <button type="button" className="a-dialog-x" aria-label="Close" disabled={submitting} onClick={onClose}>
+            ✕
+          </button>
+        </div>
+        <div className="a-dialog-body">
+          <p className="a-dialog-note">
+            Choose an existing account or enter any Google email. New accounts are registered automatically as Registered Users; existing emails open their current account without creating a duplicate.
+          </p>
+          {err && (
+            <div className="a-error" role="alert" style={{ marginTop: 8 }}>
+              {err}
+            </div>
+          )}
+          {quickUsers.length > 0 && (
+            <div className="g-acct-list" role="group" aria-label="Existing accounts">
+              {quickUsers.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  className="g-acct"
+                  disabled={submitting}
+                  onClick={() => void signInEmail(u.email, u.username)}
+                >
+                  <span className="g-acct-avatar" aria-hidden="true">
+                    {u.username[0].toUpperCase()}
+                  </span>
+                  <span className="g-acct-meta">
+                    <strong>{u.username}</strong>
+                    <small>{u.email}</small>
+                  </span>
+                  <span className="g-acct-role">{u.role}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <form
+            className="g-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void signInEmail(email, name);
+            }}
+            noValidate
+          >
+            <div className="a-field">
+              <label htmlFor="g-email">Use another Google account</label>
+              <div className="a-input">
+                <input
+                  id="g-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (err) setErr(null);
+                  }}
+                  placeholder="name@gmail.com"
+                  disabled={submitting}
+                />
+              </div>
+            </div>
+            <div className="a-field">
+              <label htmlFor="g-name">Display name (optional, for new accounts)</label>
+              <div className="a-input">
+                <input
+                  id="g-name"
+                  type="text"
+                  value={name}
+                  maxLength={24}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. alex_rivera"
+                  disabled={submitting}
+                />
+              </div>
+            </div>
+            <div className="g-actions">
+              <button type="submit" className="a-chip a-chip-solid" disabled={submitting}>
+                {submitting ? "Signing in…" : "Continue with Google"}
+              </button>
+              <button type="button" className="a-chip" disabled={submitting} onClick={onClose}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }
@@ -780,7 +976,7 @@ function AuthSkeleton({ mode, leaving }: { mode: Mode; leaving: boolean }) {
 
 /* ---------- the stage ---------- */
 export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
-  const { currentUser, ready } = useStore();
+  const { currentUser, ready, getGoogleAuthConfig } = useStore();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(initialMode);
   // Skeleton: shown until the store is ready, for at least a beat so it never just flashes.
@@ -796,6 +992,35 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
   const [agreed, setAgreed] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const termsTrigger = useRef<HTMLElement | null>(null);
+  const [googleOpen, setGoogleOpen] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const googleTrigger = useRef<HTMLElement | null>(null);
+
+  const handleGoogle = (trigger: HTMLElement | null) => {
+    googleTrigger.current = trigger;
+    setGoogleError(null);
+    setGoogleBusy(true);
+    void (async () => {
+      try {
+        const cfg = await getGoogleAuthConfig(`${window.location.origin}/auth/callback`);
+        if (cfg.mode === "supabase" && cfg.authorizeUrl) {
+          try {
+            sessionStorage.setItem("gen-archives:oauth-next", nextPath());
+          } catch {
+            /* storage blocked */
+          }
+          window.location.assign(cfg.authorizeUrl);
+          return;
+        }
+        setGoogleBusy(false);
+        setGoogleOpen(true);
+      } catch {
+        setGoogleBusy(false);
+        setGoogleError("Couldn't start Google sign-in. Make sure the API is running and try again.");
+      }
+    })();
+  };
 
   const words = useMemo(buildWords, []);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -994,13 +1219,25 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
       <div className={`card3d ${loaded ? "" : "is-loading"}`}>
         {skel && <AuthSkeleton mode={initialMode} leaving={loaded} />}
         <div className="flipper" ref={flipRef} style={{ height: heights[mode] || undefined }}>
-          <LoginFace active={mode === "login"} played={played.login} onDone={onDone} onSwitch={switchMode} busy={busy} />
+          <LoginFace
+            active={mode === "login"}
+            played={played.login}
+            onDone={onDone}
+            onSwitch={switchMode}
+            busy={busy}
+            onGoogle={handleGoogle}
+            googleBusy={googleBusy}
+            googleError={googleError}
+          />
           <SignupFace
             active={mode === "signup"}
             played={played.signup}
             onDone={onDone}
             onSwitch={switchMode}
             busy={busy}
+            onGoogle={handleGoogle}
+            googleBusy={googleBusy}
+            googleError={googleError}
             agreed={agreed}
             setAgreed={setAgreed}
             openTerms={(t) => {
@@ -1032,6 +1269,19 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
             setAgreed(true);
             setTermsOpen(false);
             window.setTimeout(() => termsTrigger.current?.focus(), 0);
+          }}
+        />
+      )}
+
+      {googleOpen && (
+        <GoogleDialog
+          onClose={() => {
+            setGoogleOpen(false);
+            window.setTimeout(() => googleTrigger.current?.focus(), 0);
+          }}
+          onSuccess={(name, isNew) => {
+            setGoogleOpen(false);
+            onDone(name, isNew ? "signup" : "login");
           }}
         />
       )}
