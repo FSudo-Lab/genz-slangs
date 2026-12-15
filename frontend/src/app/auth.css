@@ -190,6 +190,27 @@
 .auth .a-chip-solid { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .auth .a-chip-solid:hover { background: var(--accent); border-color: var(--accent); }
 
+/* ---------- sign in with Google (GA-26) ---------- */
+.auth .a-google-wrap { display: grid; gap: 10px; margin-top: 12px; }
+.auth .a-or { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.auth .a-or::before, .auth .a-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth .a-google { width: 100%; min-height: 44px; padding: 10px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 0; font-family: var(--mono); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.15s var(--out); }
+.auth .a-google:hover:not(:disabled) { background: var(--bg); border-color: var(--ink); }
+.auth .a-google:disabled { opacity: 0.55; cursor: not-allowed; }
+.auth .a-google.loading { cursor: progress; }
+.auth .a-google .spin { width: 15px; height: 15px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: aSpin 0.7s linear infinite; }
+.auth .g-head-brand { display: inline-flex; align-items: center; gap: 10px; }
+.auth .g-acct-list { display: grid; gap: 8px; margin: 12px 0 14px; }
+.auth .g-acct { width: 100%; min-height: 48px; padding: 8px 12px; display: flex; align-items: center; gap: 10px; background: var(--bg); border: 1px solid var(--line-strong); text-align: left; color: var(--ink); transition: background 0.15s, border-color 0.15s; }
+.auth .g-acct:hover:not(:disabled) { background: var(--paper); border-color: var(--accent); }
+.auth .g-acct-avatar { width: 30px; height: 30px; display: inline-grid; place-items: center; flex-shrink: 0; background: var(--ink); color: var(--paper); font-family: var(--mono); font-size: 0.78rem; font-weight: 600; }
+.auth .g-acct-meta { display: grid; flex: 1; min-width: 0; }
+.auth .g-acct-meta strong { font-size: 0.88rem; line-height: 1.2; color: var(--ink); }
+.auth .g-acct-meta small { font-family: var(--mono); font-size: 0.68rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth .g-acct-role { font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); flex-shrink: 0; }
+.auth .g-form { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.auth .g-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
 /* ---------- skeleton ---------- */
 .card3d.is-loading .flipper { visibility: hidden; }
 .card3d.is-loading, .card3d.is-loading .face * { animation-play-state: paused; }

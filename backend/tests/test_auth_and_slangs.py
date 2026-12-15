@@ -135,3 +135,35 @@ def test_admin_submission_publishes_directly_without_review_queue(client: TestCl
         },
     )
     assert dup.status_code == 409
+
+
+def test_google_signin_registers_new_user_and_reuses_existing_without_duplicate(client: TestClient) -> None:
+    cfg = client.get("/api/auth/google/config")
+    assert cfg.status_code == 200
+    assert cfg.json()["mode"] == "local"
+
+    # Existing account email signs directly into that account without creating a duplicate
+    existing_before = client.get("/api/users").json()
+    existing_resp = client.post("/api/auth/google", json={"email": "kyla@genarchives.test"})
+    assert existing_resp.status_code == 200
+    existing_body = existing_resp.json()
+    assert existing_body["user"]["username"] == "kyla.exe"
+    assert existing_body["isNewUser"] is False
+    assert len(client.get("/api/users").json()) == len(existing_before)
+
+    # New email automatically registers as a Registered User and signs in
+    new_resp = client.post("/api/auth/google", json={"email": "alex.new+test@gmail.com", "name": "Alex New"})
+    assert new_resp.status_code == 200
+    new_body = new_resp.json()
+    assert new_body["user"]["role"] == "user"
+    assert new_body["user"]["email"] == "alex.new+test@gmail.com"
+    assert new_body["isNewUser"] is True
+    assert new_body["accessToken"]
+
+    # Signing in again with the same Google email reuses the exact same account (no duplicate)
+    repeat_resp = client.post("/api/auth/google", json={"email": "alex.new+test@gmail.com"})
+    assert repeat_resp.status_code == 200
+    repeat_body = repeat_resp.json()
+    assert repeat_body["user"]["id"] == new_body["user"]["id"]
+    assert repeat_body["isNewUser"] is False
+    assert len(client.get("/api/users").json()) == len(existing_before) + 1

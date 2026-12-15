@@ -241,3 +241,45 @@ Add a section here after finishing each ticket, using the same headings. Link th
 ### Pending
 
 - Physical-device checks were not run.
+
+## GA-26 — Implement Sign In with Google
+
+- Priority: Medium. Type: New Feature. Role: Guest / Registered User.
+- Ticket branch: `feature/GA-26-Implement-Sign-In-with-Google`. Base: `development` at `26f8226`.
+- Evidence: Guests could only register or sign in with email and password. There was no option to sign in with a Google account or automatically register new Google users.
+
+### Implementation
+
+- **Supabase Google OAuth (primary flow when Supabase is configured):**
+  - Added `GET /api/auth/google/config` in `backend/app/routers/auth.py` to return `{ mode: "supabase", authorizeUrl }` pointing to `{SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=...` (validating `redirect_to` against `CORS_ORIGINS` to prevent open redirects).
+  - Added `POST /api/auth/google/callback` to verify the Supabase OAuth bearer token via `SupabaseApi.user_from_token()`, load the user's `public.profiles` row, and return the standard `AuthResponse` with `isNewUser`.
+  - Added `frontend/src/app/auth/callback/page.tsx` to read the OAuth `#access_token` hash, clear it from browser history, complete login via `completeGoogleSupabase()`, and redirect to the saved `next` path (default `/archive`).
+  - Added `database/migrations/008_google_oauth_profile_trigger.sql` to harden `public.handle_new_user()` so Google emails with non-alphanumeric characters, short/long prefixes, or duplicate usernames always produce a valid, unique `public.profiles` row (`role = 'user'`) while keeping existing linked accounts untouched (`on conflict (id) do nothing`).
+- **Local JSON dev fallback (when Supabase env vars are not set):**
+  - Added `POST /api/auth/google` (disabled whenever Supabase is active) that signs straight into an existing account by email without creating a duplicate, or auto-registers a new Registered User (`role = 'user'`) with a unique sanitized username.
+- **UI (`AuthExperience.tsx`, `auth.css`, `store.tsx`):**
+  - Added a **Sign in with Google** button with an inline 4-color Google "G" SVG and `or` divider to both the Login (`/login`) and Registration (`/signup`) faces.
+  - Added `getGoogleAuthConfig`, `completeGoogleSupabase`, and `loginWithGoogle` to `useStore()`.
+
+### Files changed
+
+- `backend/app/routers/auth.py` adds `/api/auth/google/config`, `/api/auth/google/callback`, and local-only `/api/auth/google`.
+- `backend/app/schemas/auth.py` and `backend/app/schemas/__init__.py` add `GoogleConfigResponse`, `GoogleCallbackRequest`, `GoogleLocalRequest`, and `is_new_user` on `AuthResponse`.
+- `backend/tests/test_auth_and_slangs.py` adds automated tests for Google sign-in (config, existing account reuse without duplicate, and new user auto-registration).
+- `database/migrations/008_google_oauth_profile_trigger.sql` hardens `public.handle_new_user()` for Google OAuth sign-ins.
+- `frontend/src/app/auth/callback/page.tsx` handles the Supabase Google OAuth redirect callback.
+- `frontend/src/components/AuthExperience.tsx` and `frontend/src/app/auth.css` add the **Sign in with Google** button on Login and Sign up plus the local-dev chooser fallback.
+- `frontend/src/lib/store.tsx` wires Google auth methods and welcome toasts.
+- `docs/context-file-tickets.md` records the implementation and verification.
+
+### Verification
+
+- `py -3.12 -m pytest -q` passed (`9 passed`, including new Google sign-in tests).
+- `npx tsc --noEmit` and `npm run build` passed with 0 errors across all 16 routes.
+- Enabled Google OAuth provider on the **Gen-Archives** Supabase project (`diojamywtgipiysbpzmt`), added `http://localhost:3000/auth/callback` to Redirect URLs, and ran `008_google_oauth_profile_trigger.sql` in the SQL Editor.
+- Verified live end-to-end in a regular desktop browser: clicking **Sign in with Google** on `/login` redirected to `accounts.google.com`, registered and signed in `resurreccionprince2@gmail.com` via Supabase (`GET /callback` 302, 0 auth errors), and returned to Gen Archives signed in.
+
+### Pending
+
+- Google Cloud OAuth consent screen (`Gen Archives`) is in **Testing** mode with team + QA Gmail addresses added under Test users (`5 / 100`). Before public launch on Vercel, add the production domain to Supabase Redirect URLs, Google Authorized JavaScript origins, and Branding (homepage + privacy policy URL), then click **Publish App**.
+- Physical-device checks were not run.

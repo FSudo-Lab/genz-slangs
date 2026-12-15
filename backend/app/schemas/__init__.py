@@ -11,7 +11,16 @@ from .ad import (
     PublishIssue,
     UpdateAdRequest,
 )
-from .auth import AuthResponse, LoginRequest, SignupRequest, UserInDB, UserPublic
+from .auth import (
+    AuthResponse,
+    GoogleCallbackRequest,
+    GoogleConfigResponse,
+    GoogleLocalRequest,
+    LoginRequest,
+    SignupRequest,
+    UserInDB,
+    UserPublic,
+)
 from .common import CATEGORIES, AdSize, Category, NotificationType, Role, SlangStatus
 from .leaderboard import LeaderboardResponse, LeaderRow
 from .notification import AppNotification, NotificationsResponse
@@ -28,6 +37,9 @@ __all__ = [
     "CATEGORIES",
     "Category",
     "CreateAdRequest",
+    "GoogleCallbackRequest",
+    "GoogleConfigResponse",
+    "GoogleLocalRequest",
     "LeaderRow",
     "LeaderboardResponse",
     "LoginRequest",
