@@ -226,3 +226,6 @@
   .k .ch { opacity: 1; }
   .auth .done circle, .auth .done path { stroke-dashoffset: 0; }
 }
+
+/* GA-28: shown on Log in after a password reset */
+.a-success { margin: 0 0 12px; padding: 9px 12px; background: var(--good-soft, #e4eedd); color: var(--good, #2e6b3a); font-weight: 500; font-size: 0.85rem; border-left: 3px solid var(--good, #2e6b3a); }

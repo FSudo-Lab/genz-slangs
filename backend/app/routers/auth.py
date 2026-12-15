@@ -1,16 +1,36 @@
 """Authentication endpoints (temporary local token auth; swap with Supabase Auth later)."""
 
+import logging
 import re
 import secrets
 import time
+from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.config import Settings, get_settings
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.passwords import password_problem
+from app.core.security import (
+    create_access_token,
+    create_reset_token,
+    decode_reset_token,
+    hash_password,
+    password_fingerprint,
+    verify_password,
+)
 from app.core.supabase_api import SupabaseError
 from app.core.utils import now_iso
 from app.dependencies import get_current_user, get_repo, get_supabase_api, supabase_enabled
 from app.repositories import DataRepository
-from app.schemas import AuthResponse, LoginRequest, SignupRequest, UserInDB, UserPublic
+from app.schemas import (
+    AuthResponse,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    MessageResponse,
+    ResetPasswordRequest,
+    SignupRequest,
+    UserInDB,
+    UserPublic,
+)
 from app.services.slang_service import to_public_user
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
@@ -120,3 +140,140 @@ def _supabase_signup(payload: SignupRequest, repo: DataRepository) -> AuthRespon
 def me(current_user: UserInDB = Depends(get_current_user)) -> UserPublic:
     """Return the currently authenticated user."""
     return to_public_user(current_user)
+
+
+# ---------- forgot / reset / change password (GA-28) ----------
+
+log = logging.getLogger("uvicorn.error")
+_EMAIL_RE = re.compile(r"^\S+@\S+\.\S+$")
+RESET_PATH = "/reset-password"
+FORGOT_SENT = "If an account exists for that email, we sent a link to reset your password."
+LINK_INVALID = "This reset link is invalid or has expired. Request a new one."
+LINK_USED = "This reset link has already been used. Request a new one if you still need to reset your password."
+
+
+def _reset_redirect(requested: str | None, settings: Settings) -> str:
+    """Only send reset links back to this site: an allowed origin's /reset-password page."""
+    allowed = settings.cors_origin_list
+    if requested:
+        parsed = urlparse(requested)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        if origin in allowed and parsed.path == RESET_PATH:
+            return f"{origin}{RESET_PATH}"
+    base = allowed[0] if allowed else "http://localhost:3000"
+    return f"{base}{RESET_PATH}"
+
+
+def _check_new_password(password: str) -> None:
+    problem = password_problem(password)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem)
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    repo: DataRepository = Depends(get_repo),
+    settings: Settings = Depends(get_settings),
+) -> MessageResponse:
+    """Email a one-time reset link. The reply never says whether the email has an account."""
+    email = payload.email.strip().lower()
+    if not _EMAIL_RE.fullmatch(email):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter a valid email address.")
+    redirect_to = _reset_redirect(payload.redirect_to, settings)
+
+    if supabase_enabled(settings):
+        try:
+            get_supabase_api().send_password_reset(email, redirect_to)
+        except SupabaseError as exc:
+            if exc.status_code == 429:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Too many reset requests. Wait a few minutes and try again.",
+                ) from exc
+            log.warning("Password reset email failed: %s %s", exc.status_code, exc.detail)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="We couldn't send the reset email right now. Try again in a moment.",
+            ) from exc
+        return MessageResponse(message=FORGOT_SENT)
+
+    # Local mode has no email service: print the link in the API log so the flow can be tested.
+    user = repo.get_user_by_email(email)
+    if user:
+        token = create_reset_token(user.id, user.password_hash, settings.auth_secret)
+        log.info("Local mode: password reset link for %s -> %s?token=%s", email, redirect_to, token)
+    return MessageResponse(message=FORGOT_SENT)
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+def reset_password(
+    payload: ResetPasswordRequest,
+    repo: DataRepository = Depends(get_repo),
+    settings: Settings = Depends(get_settings),
+) -> MessageResponse:
+    """Set a new password with a reset link's token. Each link works once."""
+    _check_new_password(payload.password)
+
+    if supabase_enabled(settings):
+        api = get_supabase_api()
+        try:
+            api.update_password(payload.token, payload.password)
+        except SupabaseError as exc:
+            if exc.status_code in (401, 403):
+                raise HTTPException(status_code=status.HTTP_410_GONE, detail=LINK_INVALID) from exc
+            if "same_password" in exc.detail or "different from the old" in exc.detail:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Your new password must be different from your current one.",
+                ) from exc
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That password can't be used. Try another one.") from exc
+        # Retire the reset-link session so the same link can't set the password again.
+        api.sign_out(payload.token)
+        return MessageResponse(message="Your password has been reset. Log in with your new password.")
+
+    claims = decode_reset_token(payload.token, settings.auth_secret)
+    if not claims:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=LINK_INVALID)
+    user = repo.get_user_by_id(str(claims["sub"]))
+    if not user:
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=LINK_INVALID)
+    if claims["pwf"] != password_fingerprint(user.password_hash):
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=LINK_USED)
+    if verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Your new password must be different from your current one.")
+    repo.set_password_hash(user.id, hash_password(payload.password))  # type: ignore[attr-defined]
+    return MessageResponse(message="Your password has been reset. Log in with your new password.")
+
+
+@router.post("/change-password", response_model=AuthResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: UserInDB = Depends(get_current_user),
+    repo: DataRepository = Depends(get_repo),
+    settings: Settings = Depends(get_settings),
+) -> AuthResponse:
+    """Change the signed-in user's password after checking the current one. Returns a fresh token so they stay signed in."""
+    if not payload.current_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enter your current password.")
+    _check_new_password(payload.new_password)
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Your new password must be different from your current one.")
+
+    if supabase_enabled(settings):
+        api = get_supabase_api()
+        try:
+            session = api.sign_in(current_user.email.strip().lower(), payload.current_password)
+        except SupabaseError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Your current password is incorrect.") from exc
+        try:
+            api.update_password(session["access_token"], payload.new_password)
+        except SupabaseError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That password can't be used. Try another one.") from exc
+        return AuthResponse(access_token=session["access_token"], user=to_public_user(current_user))
+
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Your current password is incorrect.")
+    repo.set_password_hash(current_user.id, hash_password(payload.new_password))  # type: ignore[attr-defined]
+    token = create_access_token(current_user.id, current_user.role, settings.auth_secret, settings.auth_token_ttl_seconds)
+    return AuthResponse(access_token=token, user=to_public_user(current_user))

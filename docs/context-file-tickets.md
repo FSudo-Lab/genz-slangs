@@ -241,3 +241,56 @@ Add a section here after finishing each ticket, using the same headings. Link th
 ### Pending
 
 - Physical-device checks were not run.
+
+## GA-28 — Implement Forgot and Change Password Functionality
+
+- Priority: High. Type: Functional Improvement. Role: Admin and Registered User.
+- Ticket branch: `feature/GA-28-Implement-Forgot-and-Change-Password-Functionality`. Base: `development` at `26f8226`.
+- Evidence: Users had no way to recover a forgotten password or to change their password. The login screen's "Forgot password?" form was a mock that sent nothing.
+
+### Implementation
+
+- **Email delivery decision:** reset emails go through **Supabase Auth's** recovery flow, sent with **Brevo** as Supabase's custom SMTP (a dashboard setting, no code). Supabase creates the one-time link and handles expiry and reuse. The backend never handles email credentials.
+- **Forgot password** (Log in → Forgot password?): `POST /api/auth/forgot-password` asks Supabase to email a reset link to `/reset-password`. The reply is the same whether or not the email has an account. Too many requests return a clear "wait a few minutes" message.
+- **Reset Password page** (`/reset-password`): reads the link, removes the token from the address bar, and asks for a new password and confirmation. `POST /api/auth/reset-password` sets it, then signs out the link's session so it can't be reused. Invalid, expired, already-used and missing links show "Link not valid" with **Request a new link** (opens the Forgot password form) and **Back to log in**. On success it shows a confirmation, then goes to Log in, which shows "Your password has been reset."
+- **Change Password page** (`/account/password`): **Change password** in the username dropdown (and the phone menu) for admins and registered users. It asks for the current password, a new password and a confirmation. `POST /api/auth/change-password` checks the current password with Supabase, updates it, and returns a fresh session so the user stays signed in. **Cancel** goes back to the previous page. A confirmation panel and a toast show on success.
+- **Password rules** (reset, change, and the existing sign-up form): 8–72 characters with a lowercase letter, an uppercase letter, a number and a symbol. The new password must differ from the current one, and the confirmation must match. The API enforces the rules (`backend/app/core/passwords.py`) and the forms show a live checklist (`frontend/src/lib/password.ts`).
+- **Local mode** (no Supabase keys): the same flows work against `backend/data/db.json`. Reset links are signed, expire in 1 hour, stop working once the password changes, and are printed in the API log instead of emailed.
+
+### Files changed
+
+- `backend/app/routers/auth.py` adds `forgot-password`, `reset-password` and `change-password`.
+- `backend/app/core/supabase_api.py` adds `send_password_reset`, `update_password` and `sign_out`.
+- `backend/app/core/passwords.py` (new) holds the password rules.
+- `backend/app/core/security.py` adds local-mode reset tokens (separate signing key, so they can't be used to log in).
+- `backend/app/repositories/local_store.py` adds `set_password_hash` for local mode.
+- `backend/app/schemas/auth.py` and `__init__.py` add the request and response models.
+- `backend/tests/test_password_reset_change.py` (new) has 6 tests.
+- `frontend/src/app/reset-password/page.tsx` and `frontend/src/app/account/password/page.tsx` are the new pages.
+- `frontend/src/components/PasswordField.tsx` (new) has the password input with show/hide, Caps Lock note and rules checklist.
+- `frontend/src/lib/password.ts` (new) holds the shared rules. `AuthExperience.tsx` now imports them, connects Forgot password to the API, and shows the reset confirmation on Log in.
+- `frontend/src/components/Navbar.tsx` adds **Change password** to the dropdown and phone menu.
+- `frontend/src/lib/store.tsx`, `api.ts` and `types.ts` add `forgotPassword`, `resetPassword` and `changePassword`, and the HTTP status on `ApiError`.
+- `frontend/src/app/globals.css` and `auth.css` add the page and notice styles.
+- `docs/context-file-tickets.md` records this ticket.
+
+### Verification
+
+- `pytest`: 14 passed (6 new). They cover the password rules, the same reply for known and unknown emails, a reset that works once, invalid and login tokens rejected as reset tokens, reset tokens rejected for login, and change password (wrong current, same password, still signed in, only the new password logs in).
+- `npx tsc --noEmit` passed.
+- Browser, against a local-mode API:
+  - Forgot password sent a link, and invalid email was caught.
+  - The reset page caught an empty field, a weak password and a mismatch, then reset the password, removed the token from the URL, and redirected to Log in with the confirmation notice. The new password logged in and the old one was rejected.
+  - Reusing the link, a broken link, a Supabase "otp_expired" link and no link each showed the right message. **Request a new link** opened the Forgot password form.
+  - Change password from the dropdown: Cancel returned to My words. Wrong current, same-as-current and mismatch were caught. A successful change showed the confirmation and toast, the user stayed signed in, and only the new password logged in.
+  - Admin and user dropdowns and the phone menu show Change password. Logged-out visitors get the login gate. Both pages fit at 375 px.
+
+### Pending
+
+- **Supabase dashboard setup (project owner):**
+  1. Authentication → URL Configuration → add `http://localhost:3000/reset-password` and the live site's `/reset-password` to Redirect URLs.
+  2. Authentication → Emails → SMTP Settings → enable custom SMTP with Brevo (host `smtp-relay.brevo.com`, port 587, the Brevo SMTP login and SMTP key, a verified sender address).
+  3. Optionally, reword the Reset Password email template and adjust the email rate limit.
+- The Supabase email path was not tested end-to-end. It needs the steps above and a real inbox. Until custom SMTP is set, Supabase's built-in email only sends to project team members and is heavily rate-limited.
+- The sign-up API still accepts 6-character passwords (the form already requires the stronger rules). Consider applying `password_problem` to sign-up too.
+- Physical-device checks were not run.

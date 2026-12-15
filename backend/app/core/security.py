@@ -75,3 +75,38 @@ def decode_access_token(token: str, secret: str) -> dict | None:
     if not isinstance(exp, int) or exp < int(time.time()):
         return None
     return payload
+
+
+# ---------- password reset links (local mode only; Supabase Auth issues its own in Supabase mode) ----------
+
+def _reset_secret(secret: str) -> str:
+    # A separate key, so a reset token can never be used as a login token (and vice versa).
+    return f"{secret}:password-reset"
+
+
+def password_fingerprint(password_hash: str) -> str:
+    """Short digest of the current password hash. Changing the password changes it."""
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:16]
+
+
+def create_reset_token(user_id: str, password_hash: str, secret: str, ttl_seconds: int = 3600) -> str:
+    """Signed, expiring reset token. It stops working once the password changes, so each link works once."""
+    payload = {
+        "sub": user_id,
+        "purpose": "password-reset",
+        "pwf": password_fingerprint(password_hash),
+        "exp": int(time.time()) + ttl_seconds,
+    }
+    header_b64 = _b64url_encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
+    sig = hmac.new(_reset_secret(secret).encode("utf-8"), signing_input, hashlib.sha256).digest()
+    return f"{header_b64}.{payload_b64}.{_b64url_encode(sig)}"
+
+
+def decode_reset_token(token: str, secret: str) -> dict | None:
+    """Verify a reset token's signature, purpose and expiry. The caller checks the fingerprint."""
+    payload = decode_access_token(token, _reset_secret(secret))
+    if not payload or payload.get("purpose") != "password-reset" or not payload.get("pwf"):
+        return None
+    return payload

@@ -41,3 +41,30 @@ class AuthResponse(CamelModel):
     access_token: str
     token_type: str = "bearer"
     user: UserPublic
+
+
+class ForgotPasswordRequest(CamelModel):
+    """Ask for a password reset email. redirect_to is the site's /reset-password page."""
+
+    email: str
+    redirect_to: str | None = None
+
+
+class ResetPasswordRequest(CamelModel):
+    """Set a new password with the token from a reset link."""
+
+    token: str = Field(min_length=1)
+    password: str
+
+
+class ChangePasswordRequest(CamelModel):
+    """Change the signed-in user's password after confirming the current one."""
+
+    current_password: str
+    new_password: str
+
+
+class MessageResponse(CamelModel):
+    """A plain confirmation message."""
+
+    message: str

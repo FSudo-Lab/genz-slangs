@@ -11,7 +11,17 @@ from .ad import (
     PublishIssue,
     UpdateAdRequest,
 )
-from .auth import AuthResponse, LoginRequest, SignupRequest, UserInDB, UserPublic
+from .auth import (
+    AuthResponse,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    MessageResponse,
+    ResetPasswordRequest,
+    SignupRequest,
+    UserInDB,
+    UserPublic,
+)
 from .common import CATEGORIES, AdSize, Category, NotificationType, Role, SlangStatus
 from .leaderboard import LeaderboardResponse, LeaderRow
 from .notification import AppNotification, NotificationsResponse
@@ -26,6 +36,10 @@ __all__ = [
     "AppNotification",
     "AuthResponse",
     "CATEGORIES",
+    "ChangePasswordRequest",
+    "ForgotPasswordRequest",
+    "MessageResponse",
+    "ResetPasswordRequest",
     "Category",
     "CreateAdRequest",
     "LeaderRow",

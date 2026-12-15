@@ -76,6 +76,8 @@ export interface LeaderRow {
 export interface Result {
   ok: boolean;
   error?: string;
+  /** Password reset: the link is invalid, expired, or already used (a new one is needed). */
+  linkInvalid?: boolean;
   /** Category checks: an existing category the new name looks like. The caller can confirm and retry. */
   similar?: string;
   /** Set after a successful login so the screen can greet the account. */

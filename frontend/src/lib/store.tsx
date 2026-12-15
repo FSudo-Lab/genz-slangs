@@ -58,6 +58,12 @@ interface Store {
   login: (email: string, password: string) => Promise<Result>;
   signup: (username: string, email: string, password: string) => Promise<Result>;
   logout: () => void;
+  /** GA-28: email a reset link (the reply never says whether the email has an account). */
+  forgotPassword: (email: string) => Promise<Result>;
+  /** GA-28: set a new password with the token from a reset link. */
+  resetPassword: (token: string, password: string) => Promise<Result>;
+  /** GA-28: change the signed-in user's password. They stay signed in. */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<Result>;
   submit: (input: SubmitInput) => Promise<Result>;
   resubmit: (id: string, input: SubmitInput) => Promise<Result>;
   approve: (id: string) => Promise<Result>;
@@ -374,6 +380,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void refresh();
     pushToast("Logged out.");
   }, [pushToast, refresh]);
+
+  const forgotPassword = useCallback(async (email: string): Promise<Result> => {
+    try {
+      await api<{ message: string }>("/api/auth/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim().toLowerCase(), redirectTo: `${window.location.origin}/reset-password` }),
+      });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: problem(error) };
+    }
+  }, []);
+
+  const resetPassword = useCallback(async (token: string, password: string): Promise<Result> => {
+    try {
+      await api<{ message: string }>("/api/auth/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ token, password }),
+      });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: problem(error), linkInvalid: error instanceof ApiError && error.status === 410 };
+    }
+  }, []);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<Result> => {
+      try {
+        const body = await api<{ accessToken: string }>("/api/auth/change-password", {
+          method: "POST",
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        // Keep the user signed in with the session issued for the new password.
+        setToken(body.accessToken);
+        pushToast("Password changed.");
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: problem(error) };
+      }
+    },
+    [pushToast],
+  );
 
   const submit = useCallback(
     async (input: SubmitInput): Promise<Result> => {
@@ -733,6 +781,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     login,
     signup,
     logout,
+    forgotPassword,
+    resetPassword,
+    changePassword,
     submit,
     resubmit,
     approve,

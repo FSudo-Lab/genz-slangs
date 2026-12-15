@@ -1112,3 +1112,31 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .cat-confirm-checks li.ok::before { content: "✓"; border: 1px solid var(--good); color: var(--good); background: var(--good-soft); }
 .cat-confirm-checks li.warn::before { content: "!"; border: 1px solid var(--caution, #9a6a12); color: var(--caution, #9a6a12); background: var(--caution-soft, #f3e6c8); }
 .cat-confirm-checks li.warn { color: var(--caution, #9a6a12); font-weight: 600; }
+
+/* ---------- GA-28: Reset Password / Change Password ---------- */
+.pw-page { padding-top: 24px; }
+.pw-card { max-width: 520px; margin: 0 auto; }
+.pw-title { font-size: clamp(1.8rem, 4vw, 2.4rem); margin-bottom: 8px; }
+.pw-card .lead { font-size: 0.98rem; margin-bottom: 20px; }
+.pw-input { position: relative; }
+.pw-input input { padding-right: 70px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 32px; padding: 0 10px; border: 1px solid var(--line); background: var(--paper); font-family: var(--mono); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
+.pw-toggle:hover { border-color: var(--ink); }
+.pw-field.invalid input { border-color: var(--bad); }
+.pw-error { margin-top: 6px; font-size: 0.82rem; font-weight: 600; color: var(--bad); }
+.pw-caps { margin-top: 6px; font-size: 0.78rem; color: var(--caution, #9a6a12); font-weight: 600; }
+.pw-rules { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; margin: -8px 0 2px; font-size: 0.8rem; color: var(--muted); }
+.pw-rules li { display: flex; gap: 6px; align-items: baseline; }
+.pw-rules li span[aria-hidden] { width: 12px; flex-shrink: 0; text-align: center; }
+.pw-rules li.met { color: var(--good); }
+.pw-rules li.bad { color: var(--bad); font-weight: 600; }
+.pw-state { text-align: center; padding: 8px 0; }
+.pw-state .lead { margin-left: auto; margin-right: auto; }
+.pw-state-ico { display: inline-grid; place-items: center; width: 44px; height: 44px; margin-bottom: 12px; font-weight: 700; font-size: 1.2rem; }
+.pw-state-ico.ok { border: 1px solid var(--good); color: var(--good); background: var(--good-soft); }
+.pw-state-ico.bad { border: 1px solid var(--bad); color: var(--bad); background: var(--bad-soft); }
+.pw-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+@media (max-width: 560px) {
+  .pw-rules { grid-template-columns: 1fr; }
+  .pw-actions .btn, .pw-card .form-actions .btn { flex: 1 1 100%; }
+}
