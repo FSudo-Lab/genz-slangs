@@ -284,19 +284,16 @@ Add a section here after finishing each ticket, using the same headings. Link th
   - Reusing the link, a broken link, a Supabase "otp_expired" link and no link each showed the right message. **Request a new link** opened the Forgot password form.
   - Change password from the dropdown: Cancel returned to My words. Wrong current, same-as-current and mismatch were caught. A successful change showed the confirmation and toast, the user stayed signed in, and only the new password logged in.
   - Admin and user dropdowns and the phone menu show Change password. Logged-out visitors get the login gate. Both pages fit at 375 px.
+- Supabase email, end-to-end: the Forgot password request sent through Supabase + Brevo delivered the reset email to a real Gmail inbox.
 
 ### Pending
 
-- **Email setup status (Brevo):**
-  - A Brevo account is set up, with senders `genarchive2@gmail.com` and `gabbarbz2020@gmail.com` verified.
-  - A direct SMTP test through `smtp-relay.brevo.com:587` delivered to Gmail, so Brevo itself works.
-- **Supabase SMTP (project `diojamywtgipiysbpzmt`):**
-  - Supabase's recovery request returned `535 5.7.8 Authentication failed` from Brevo, so the SMTP Username or Password saved in Supabase is wrong.
-  - Fix it under Authentication → Emails → SMTP Settings. The Username must be the Brevo **SMTP login** (`…@smtp-brevo.com`), not the Brevo account email. The Password must be a Brevo **SMTP key** (`xsmtpsib-…`), not an API key.
-  - Host `smtp-relay.brevo.com`, port 587 (or 465). Sender `genarchive2@gmail.com`.
-- **Redirect URLs:** in Authentication → URL Configuration, add `http://localhost:3000/reset-password` (and `http://localhost:3001/reset-password` if testing on 3001), plus the live site's `/reset-password` later.
-- **Sender domain:** Brevo flags Gmail senders ("Freemail domain is not recommended", no DMARC). Emails are delivered for now, but some may land in spam. When the team has a domain, authenticate it in Brevo (Senders, domains, IPs → Domains) and use a sender on that domain.
-- **Not yet confirmed:** a reset email sent through Supabase to a real inbox, end-to-end. This depends on the SMTP fix above.
+- **Email setup (done):**
+  - Brevo is set as Supabase's custom SMTP (project `diojamywtgipiysbpzmt`): `smtp-relay.brevo.com:587`, sender `genarchive2@gmail.com`.
+  - The SMTP Username must be the Brevo **SMTP login** (`…@smtp-brevo.com`), not the Brevo account email, and the Password must be a Brevo **SMTP key**. A wrong value shows as `535 5.7.8 Authentication failed` in Supabase's Auth logs.
+- **Redirect URLs:** add the live site's `/reset-password` to Authentication → URL Configuration → Redirect URLs when the site is deployed.
+- **Sender domain:** Brevo flags Gmail senders ("Freemail domain is not recommended", no DMARC), so some emails may land in spam. When the team has a domain, authenticate it in Brevo and use a sender on that domain.
+- **SMTP key expiry:** the key expires Dec 15, 2027, or after 90 days unused. Generate a new one and update Supabase when that happens.
 - **Optional:** reword Supabase's Reset Password email template, and adjust the email rate limit.
 - **Sign-up rules:** the sign-up API still accepts 6-character passwords, though the form requires the stronger rules. Consider applying `password_problem` to sign-up too.
 - Physical-device checks were not run.
