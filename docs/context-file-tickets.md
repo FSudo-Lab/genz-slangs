@@ -287,10 +287,16 @@ Add a section here after finishing each ticket, using the same headings. Link th
 
 ### Pending
 
-- **Supabase dashboard setup (project owner):**
-  1. Authentication → URL Configuration → add `http://localhost:3000/reset-password` and the live site's `/reset-password` to Redirect URLs.
-  2. Authentication → Emails → SMTP Settings → enable custom SMTP with Brevo (host `smtp-relay.brevo.com`, port 587, the Brevo SMTP login and SMTP key, a verified sender address).
-  3. Optionally, reword the Reset Password email template and adjust the email rate limit.
-- The Supabase email path was not tested end-to-end. It needs the steps above and a real inbox. Until custom SMTP is set, Supabase's built-in email only sends to project team members and is heavily rate-limited.
-- The sign-up API still accepts 6-character passwords (the form already requires the stronger rules). Consider applying `password_problem` to sign-up too.
+- **Email setup status (Brevo):**
+  - A Brevo account is set up, with senders `genarchive2@gmail.com` and `gabbarbz2020@gmail.com` verified.
+  - A direct SMTP test through `smtp-relay.brevo.com:587` delivered to Gmail, so Brevo itself works.
+- **Supabase SMTP (project `diojamywtgipiysbpzmt`):**
+  - Supabase's recovery request returned `535 5.7.8 Authentication failed` from Brevo, so the SMTP Username or Password saved in Supabase is wrong.
+  - Fix it under Authentication → Emails → SMTP Settings. The Username must be the Brevo **SMTP login** (`…@smtp-brevo.com`), not the Brevo account email. The Password must be a Brevo **SMTP key** (`xsmtpsib-…`), not an API key.
+  - Host `smtp-relay.brevo.com`, port 587 (or 465). Sender `genarchive2@gmail.com`.
+- **Redirect URLs:** in Authentication → URL Configuration, add `http://localhost:3000/reset-password` (and `http://localhost:3001/reset-password` if testing on 3001), plus the live site's `/reset-password` later.
+- **Sender domain:** Brevo flags Gmail senders ("Freemail domain is not recommended", no DMARC). Emails are delivered for now, but some may land in spam. When the team has a domain, authenticate it in Brevo (Senders, domains, IPs → Domains) and use a sender on that domain.
+- **Not yet confirmed:** a reset email sent through Supabase to a real inbox, end-to-end. This depends on the SMTP fix above.
+- **Optional:** reword Supabase's Reset Password email template, and adjust the email rate limit.
+- **Sign-up rules:** the sign-up API still accepts 6-character passwords, though the form requires the stronger rules. Consider applying `password_problem` to sign-up too.
 - Physical-device checks were not run.
