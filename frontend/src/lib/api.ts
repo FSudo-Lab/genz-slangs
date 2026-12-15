@@ -21,9 +21,12 @@ export function setToken(token: string | null): void {
 }
 
 export class ApiError extends Error {
-  constructor(message: string) {
+  /** HTTP status of the failed response (0 when the request never reached the API). */
+  status: number;
+  constructor(message: string, status = 0) {
     super(message);
     this.name = "ApiError";
+    this.status = status;
   }
 }
 
@@ -44,7 +47,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       /* empty or non-JSON error */
     }
-    throw new ApiError(detail);
+    throw new ApiError(detail, response.status);
   }
   if (response.status === 204 || response.headers.get("content-length") === "0") return undefined as T;
   return (await response.json()) as T;

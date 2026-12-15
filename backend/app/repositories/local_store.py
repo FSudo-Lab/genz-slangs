@@ -102,6 +102,16 @@ class LocalJsonRepository:
             self._persist()
             return saved.model_copy(deep=True)
 
+    def set_password_hash(self, user_id: str, password_hash: str) -> bool:
+        """Replace a user's password hash (local mode password reset and change)."""
+        with self._lock:
+            user = next((u for u in self._users if u.id == user_id), None)
+            if not user:
+                return False
+            user.password_hash = password_hash
+            self._persist()
+            return True
+
     # Slangs
     def list_slangs(self) -> list[Slang]:
         with self._lock:

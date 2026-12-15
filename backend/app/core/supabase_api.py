@@ -104,6 +104,45 @@ class SupabaseApi:
             return users if isinstance(users, list) else []
         return body if isinstance(body, list) else []
 
+    def send_password_reset(self, email: str, redirect_to: str) -> None:
+        """Ask Supabase Auth to email a one-time password reset link.
+
+        Supabase sends it with the project's email settings (custom SMTP such as Brevo once it is set up).
+        It answers the same way whether or not the email has an account.
+        """
+        response = self._http.post(
+            f"{self.base}/auth/v1/recover",
+            params={"redirect_to": redirect_to},
+            json={"email": email},
+            headers={"apikey": self.anon_key, "Content-Type": "application/json"},
+        )
+        self._json(response)
+
+    def update_password(self, access_token: str, password: str) -> dict[str, Any]:
+        """Set a new password for the user that owns this session (a login or a reset-link session)."""
+        response = self._http.put(
+            f"{self.base}/auth/v1/user",
+            json={"password": password},
+            headers={
+                "apikey": self.anon_key,
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json",
+            },
+        )
+        body = self._json(response)
+        return body if isinstance(body, dict) else {}
+
+    def sign_out(self, access_token: str) -> None:
+        """End one session (used to retire a reset-link session after it has been used). Never raises."""
+        try:
+            self._http.post(
+                f"{self.base}/auth/v1/logout",
+                params={"scope": "local"},
+                headers={"apikey": self.anon_key, "Authorization": f"Bearer {access_token}"},
+            )
+        except httpx.HTTPError:
+            pass
+
     @staticmethod
     def _json(response: httpx.Response) -> Any:
         if response.status_code >= 400:

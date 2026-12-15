@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { useStore } from "@/lib/store";
+import { checkPassword, listJoin, STRENGTH_LABEL } from "@/lib/password";
 import "@/app/auth.css";
 
 type Mode = "login" | "signup";
@@ -117,30 +118,6 @@ const GMAIL_RE = /^[a-z0-9._%+\-]+@gmail\.com$/i;
 const USERNAME_RE = /^[A-Za-z0-9._]+$/;
 /** Simulated network time. Replace the timeout with the real API call once the backend exists. */
 const AUTH_LATENCY = 750;
-
-const PASSWORD_RULES = [
-  { label: "8 or more characters", test: (p: string) => p.length >= 8 },
-  { label: "a lowercase letter", test: (p: string) => /[a-z]/.test(p) },
-  { label: "an uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
-  { label: "a number", test: (p: string) => /\d/.test(p) },
-  { label: "a symbol (like ! @ # $)", test: (p: string) => /[^A-Za-z0-9\s]/.test(p) },
-];
-
-/** level: 0 empty, 1 weak, 2 medium, 3 strong. A password is accepted only when every rule passes. */
-function checkPassword(pw: string) {
-  const missing = PASSWORD_RULES.filter((r) => !r.test(pw)).map((r) => r.label);
-  const met = PASSWORD_RULES.length - missing.length;
-  const level = !pw ? 0 : met <= 2 ? 1 : met <= 4 ? 2 : 3;
-  return { missing, level, ok: missing.length === 0 };
-}
-
-function listJoin(items: string[]): string {
-  if (items.length <= 1) return items.join("");
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
-}
-
-const STRENGTH_LABEL = ["", "Weak", "Medium", "Strong"];
 
 /* ---------- password input: the eye only appears once something is typed ---------- */
 function EyeIcon({ off }: { off: boolean }) {
@@ -319,9 +296,21 @@ interface TermsProps {
 
 type LoginView = "login" | "forgot" | "sent";
 
+/** ?reset=1 after a successful password reset; ?forgot=1 opens the reset form (from an expired link). */
+function loginParam(name: string): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get(name) === "1";
+}
+
 function LoginFace({ active, played, onDone, onSwitch, busy, onGoogle, googleBusy, googleError }: FaceProps) {
-  const { login } = useStore();
+  const { login, forgotPassword } = useStore();
   const [view, setView] = useState<LoginView>("login");
+  const [resetDone, setResetDone] = useState(false);
+  // Read the URL after mount (the first render happens on the server, where there is no URL).
+  useEffect(() => {
+    if (loginParam("reset")) setResetDone(true);
+    if (loginParam("forgot")) setView("forgot");
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fieldErr, setFieldErr] = useState<{ email?: string; password?: string }>({});
@@ -384,9 +373,18 @@ function LoginFace({ active, played, onDone, onSwitch, busy, onGoogle, googleBus
   const submitForgot = (e: FormEvent) => {
     e.preventDefault();
     if (locked || !checkEmail("l-forgot-email")) return;
+    setError(null);
     later(() => {
-      setPending(false);
-      setView("sent");
+      void (async () => {
+        const res = await forgotPassword(email);
+        setPending(false);
+        if (!res.ok) {
+          setError(res.error ?? "We couldn't send the reset email. Try again.");
+          setErrKey((k) => k + 1);
+          return;
+        }
+        setView("sent");
+      })();
     });
   };
 
@@ -410,6 +408,11 @@ function LoginFace({ active, played, onDone, onSwitch, busy, onGoogle, googleBus
         <>
           <Kinetic text="Welcome back." play={active || played} />
           <p className="sub in-up" style={{ ["--i" as string]: 0 } as CSSProperties}>Log in to submit slang and see where your words stand.</p>
+          {resetDone && (
+            <p className="a-success" role="status">
+              Your password has been reset. Log in with your new password.
+            </p>
+          )}
           <form className="a-form" onSubmit={submit} noValidate aria-busy={pending || undefined}>
             <fieldset className="a-set" disabled={locked}>
               {error && (
@@ -484,6 +487,11 @@ function LoginFace({ active, played, onDone, onSwitch, busy, onGoogle, googleBus
           <p className="sub">Enter the email you signed up with and we will send you a link to reset your password.</p>
           <form className="a-form" onSubmit={submitForgot} noValidate aria-busy={pending || undefined}>
             <fieldset className="a-set" disabled={locked}>
+              {error && (
+                <div className="a-error" key={errKey} role="alert">
+                  {error}
+                </div>
+              )}
               <div className={`a-field ${fieldErr.email ? "invalid" : ""}`}>
                 <label htmlFor="l-forgot-email">Email</label>
                 <div className="a-input">
@@ -519,7 +527,7 @@ function LoginFace({ active, played, onDone, onSwitch, busy, onGoogle, googleBus
         <>
           <Kinetic key="sent" text="Check your inbox." play />
           <p className="sub" role="status">
-            If an account exists for <b>{email.trim()}</b>, a reset link is on its way. This demo does not send real emails.
+            If an account exists for <b>{email.trim()}</b>, a reset link is on its way. It works once and expires in 1 hour. Check your spam folder if it doesn&apos;t arrive in a few minutes.
           </p>
           <p className="a-note">
             <button type="button" onClick={back}>Back to log in</button>

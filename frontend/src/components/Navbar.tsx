@@ -141,6 +141,18 @@ export default function Navbar() {
                         <strong className="user-dropdown-name">{currentUser.username}</strong>
                         <span className="user-dropdown-email">{currentUser.email}</span>
                       </div>
+                      <Link
+                        href="/account/password"
+                        role="menuitem"
+                        className="user-dropdown-item"
+                        onClick={() => setUserMenuOpen(false)}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden="true">
+                          <rect x="4" y="11" width="16" height="10" />
+                          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                        </svg>
+                        Change password
+                      </Link>
                       <button
                         type="button"
                         role="menuitem"
@@ -219,6 +231,9 @@ export default function Navbar() {
             {currentUser ? (
               <>
                 <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
+                <Link href="/account/password" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>
+                  Change password
+                </Link>
                 <button
                   className="btn btn-ghost btn-sm"
                   onClick={() => {
