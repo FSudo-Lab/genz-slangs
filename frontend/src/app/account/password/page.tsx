@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import BusyLabel from "@/components/BusyLabel";
 import Guard from "@/components/Guard";
 import { PasswordChecklist, PasswordField } from "@/components/PasswordField";
 import { useStore } from "@/lib/store";
@@ -109,8 +110,8 @@ function ChangePasswordForm() {
           error={errs.confirm}
         />
         <div className="form-actions">
-          <button className="btn btn-ink" type="submit" disabled={pending}>
-            {pending ? "Saving…" : "Change password"}
+          <button className="btn btn-ink" type="submit" disabled={pending} aria-busy={pending}>
+            <BusyLabel busy={pending} text="Saving…">Change password</BusyLabel>
           </button>
           <button className="btn btn-ghost" type="button" onClick={goBack} disabled={pending}>
             Cancel

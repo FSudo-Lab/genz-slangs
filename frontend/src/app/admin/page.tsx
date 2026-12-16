@@ -7,6 +7,7 @@ import SearchBar from "@/components/SearchBar";
 import StatusBadge from "@/components/StatusBadge";
 import { useStore } from "@/lib/store";
 import { timeAgo } from "@/lib/utils";
+import BusyLabel from "@/components/BusyLabel";
 
 const TEMPLATES = [
   "Not widely used yet. Add a source or more examples, then resubmit.",
@@ -25,15 +26,21 @@ function Content() {
   const [q, setQ] = useState("");
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [approveErrors, setApproveErrors] = useState<Record<string, string>>({});
+  // The dialog stays open with a spinner until the server answers.
+  const [approveBusy, setApproveBusy] = useState(false);
+  const [rejectBusy, setRejectBusy] = useState(false);
 
-  const handleApprove = (id: string) => {
-    void approve(id).then((res) => {
+  const handleApprove = async (id: string) => {
+    if (approveBusy) return;
+    setApproveBusy(true);
+    const res = await approve(id);
+    setApproveBusy(false);
+    setApprovingId(null);
     setApproveErrors((prev) => {
       const next = { ...prev };
       if (res.ok) delete next[id];
       else next[id] = res.error ?? "Couldn't approve this word.";
       return next;
-    });
     });
   };
 
@@ -69,14 +76,22 @@ function Content() {
   const approveTarget = pending.find((s) => s.id === approvingId);
 
   const close = () => {
+    if (rejectBusy) return;
     setRejectingId(null);
     setReason("");
     setError(null);
   };
-  const confirmReject = () => {
+  const confirmReject = async () => {
+    if (rejectBusy) return;
     if (reason.trim().length < 5) return setError("Write a reason of at least 5 characters so the user knows what to fix.");
-    if (rejectingId) reject(rejectingId, reason);
-    close();
+    if (!rejectingId) return;
+    setRejectBusy(true);
+    const res = await reject(rejectingId, reason);
+    setRejectBusy(false);
+    if (!res.ok) return setError(res.error ?? "Couldn't reject this word. Try again.");
+    setRejectingId(null);
+    setReason("");
+    setError(null);
   };
 
   return (
@@ -190,22 +205,21 @@ function Content() {
       )}
 
       {approveTarget && typeof document !== "undefined" && createPortal(
-        <div className="modal-backdrop" onClick={() => setApprovingId(null)}>
+        <div className="modal-backdrop" onClick={() => { if (!approveBusy) setApprovingId(null); }}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Approve submission">
             <h3>Approve “{approveTarget.word}”?</h3>
             <p className="lead" style={{ fontSize: "0.98rem", marginBottom: 16 }}>
               It will go live in the archive right away and the author will be notified.
             </p>
             <div className="modal-actions">
-              <button className="btn btn-ghost btn-sm" autoFocus onClick={() => setApprovingId(null)}>Cancel</button>
+              <button className="btn btn-ghost btn-sm" autoFocus onClick={() => setApprovingId(null)} disabled={approveBusy}>Cancel</button>
               <button
                 className="btn btn-ok btn-sm"
-                onClick={() => {
-                  handleApprove(approveTarget.id);
-                  setApprovingId(null);
-                }}
+                disabled={approveBusy}
+                aria-busy={approveBusy}
+                onClick={() => void handleApprove(approveTarget.id)}
               >
-                Yes, approve
+                <BusyLabel busy={approveBusy} text="Approving…">Yes, approve</BusyLabel>
               </button>
             </div>
           </div>
@@ -235,8 +249,10 @@ function Content() {
               </div>
             </div>
             <div className="modal-actions">
-              <button className="btn btn-ghost btn-sm" onClick={close}>Cancel</button>
-              <button className="btn btn-danger btn-sm" onClick={confirmReject}>Reject with this reason</button>
+              <button className="btn btn-ghost btn-sm" onClick={close} disabled={rejectBusy}>Cancel</button>
+              <button className="btn btn-danger btn-sm" onClick={() => void confirmReject()} disabled={rejectBusy} aria-busy={rejectBusy}>
+                <BusyLabel busy={rejectBusy} text="Rejecting…">Reject with this reason</BusyLabel>
+              </button>
             </div>
           </div>
         </div>,

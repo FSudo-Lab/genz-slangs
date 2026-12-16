@@ -6,8 +6,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
-import Footer from "@/components/Footer";
-import Navbar from "@/components/Navbar";
+import AppShell from "@/components/AppShell";
 import Toasts from "@/components/Toasts";
 import { StoreProvider } from "@/lib/store";
 
@@ -29,9 +28,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={instrumentSerif.variable}>
       <body suppressHydrationWarning>
         <StoreProvider>
-          <Navbar />
-          <main>{children}</main>
-          <Footer />
+          <AppShell>{children}</AppShell>
           <Toasts />
         </StoreProvider>
       </body>

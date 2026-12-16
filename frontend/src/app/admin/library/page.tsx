@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
 import SubmitForm from "@/components/SubmitForm";
+import BusyLabel from "@/components/BusyLabel";
 import { useStore } from "@/lib/store";
 import { CATEGORY_MAX, CATEGORY_MIN, checkCategoryName } from "@/lib/categories";
 import { formatNumber, timeAgo } from "@/lib/utils";
@@ -27,6 +28,8 @@ function Content() {
   const [chipsOpen, setChipsOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const activeCat = cat === "All" || categories.includes(cat) ? cat : "All";
   const term = q.trim().toLowerCase();
@@ -56,6 +59,8 @@ function Content() {
   const [confirmingCat, setConfirmingCat] = useState<{ name: string; similar?: string } | null>(null);
   const [renaming, setRenaming] = useState<{ from: string; value: string; error: string | null } | null>(null);
   const [removing, setRemoving] = useState<{ name: string; moveTo: string; error: string | null } | null>(null);
+  // Which category action is waiting for the server, so its button can show a spinner.
+  const [catBusy, setCatBusy] = useState<"add" | "rename" | "remove" | null>(null);
 
   // Counts cover every status, so the admin sees all words a category change will touch.
   const catCounts = useMemo(() => {
@@ -107,10 +112,12 @@ function Content() {
 
   // Step 2: the admin confirmed in the pop-up. The store runs the same checks again before saving.
   const confirmAddCat = () => {
-    if (!confirmingCat) return;
+    if (!confirmingCat || catBusy) return;
     const pending = confirmingCat;
-    setConfirmingCat(null);
+    setCatBusy("add");
     void addCategory(pending.name, !!pending.similar).then((res) => {
+    setCatBusy(null);
+    setConfirmingCat(null);
     if (res.ok) {
       // Jump to the page the new category lands on (it is added at the end).
       setCatPage(Math.floor(categories.length / CATS_PER_PAGE));
@@ -122,9 +129,11 @@ function Content() {
 
   const saveRename = (e: FormEvent) => {
     e.preventDefault();
-    if (!renaming) return;
+    if (!renaming || catBusy) return;
     const from = renaming;
+    setCatBusy("rename");
     void renameCategory(from.from, from.value, !!renameSimilar).then((res) => {
+      setCatBusy(null);
       if (res.ok) setRenaming(null);
       else setRenaming({ ...from, error: res.error ?? "Couldn't rename that category." });
     });
@@ -136,11 +145,13 @@ function Content() {
   };
 
   const confirmRemove = () => {
-    if (!removing) return;
+    if (!removing || catBusy) return;
     const pending = removing;
+    setCatBusy("remove");
     void removeCategory(pending.name, pending.moveTo).then((res) => {
+    setCatBusy(null);
     if (res.ok) {
-      if (cat === removing.name) setCat("All");
+      if (cat === pending.name) setCat("All");
       setRemoving(null);
     } else setRemoving({ ...pending, error: res.error ?? "Couldn't remove that category." });
     });
@@ -303,10 +314,10 @@ function Content() {
                         aria-invalid={!!renaming.error || !!renameCheck?.error}
                       />
                       <div className="lib-catrow-actions">
-                        <button className="btn btn-ink btn-sm" type="submit" disabled={!!renameCheck?.error}>
-                          {renameSimilar ? "Save anyway" : "Save"}
+                        <button className="btn btn-ink btn-sm" type="submit" disabled={!!renameCheck?.error || catBusy === "rename"} aria-busy={catBusy === "rename"}>
+                          <BusyLabel busy={catBusy === "rename"} text="Saving…">{renameSimilar ? "Save anyway" : "Save"}</BusyLabel>
                         </button>
-                        <button className="btn btn-ghost btn-sm" type="button" onClick={() => setRenaming(null)}>Cancel</button>
+                        <button className="btn btn-ghost btn-sm" type="button" disabled={catBusy === "rename"} onClick={() => setRenaming(null)}>Cancel</button>
                       </div>
                       {(renaming.error || renameCheck?.error) && (
                         <div className="hint bad lib-catedit-err" aria-live="polite"><span>{renaming.error ?? renameCheck?.error}</span></div>
@@ -396,20 +407,28 @@ function Content() {
       )}
 
       {deleting && modal(
-        <div className="modal-backdrop" onClick={() => setDeletingId(null)}>
+        <div className="modal-backdrop" onClick={() => { if (!deleteBusy) { setDeletingId(null); setDeleteError(null); } }}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true" aria-label={`Delete ${deleting.word}`}>
             <h3>Delete “{deleting.word}”?</h3>
             <p>It will be removed from the archive for everyone, along with its views and links from related words. This can&apos;t be undone.</p>
+            {deleteError && <div className="form-error" role="alert">{deleteError}</div>}
             <div className="modal-actions">
-              <button className="btn btn-ghost btn-sm" autoFocus onClick={() => setDeletingId(null)}>Cancel</button>
+              <button className="btn btn-ghost btn-sm" autoFocus disabled={deleteBusy} onClick={() => { setDeletingId(null); setDeleteError(null); }}>Cancel</button>
               <button
                 className="btn btn-danger btn-sm"
+                disabled={deleteBusy}
+                aria-busy={deleteBusy}
                 onClick={() => {
-                  deleteSlang(deleting.id);
-                  setDeletingId(null);
+                  setDeleteBusy(true);
+                  setDeleteError(null);
+                  void deleteSlang(deleting.id).then((res) => {
+                    setDeleteBusy(false);
+                    if (res.ok) setDeletingId(null);
+                    else setDeleteError(res.error ?? "Couldn't delete that word.");
+                  });
                 }}
               >
-                Yes, delete
+                <BusyLabel busy={deleteBusy} text="Deleting…">Yes, delete</BusyLabel>
               </button>
             </div>
           </div>
@@ -417,7 +436,7 @@ function Content() {
       )}
 
       {confirmingCat && modal(
-        <div className="modal-backdrop" onClick={() => setConfirmingCat(null)}>
+        <div className="modal-backdrop" onClick={() => { if (!catBusy) setConfirmingCat(null); }}>
           <div
             className="modal cat-confirm"
             onClick={(e) => e.stopPropagation()}
@@ -438,9 +457,9 @@ function Content() {
               )}
             </ul>
             <div className="modal-actions">
-              <button className="btn btn-ghost btn-sm" onClick={() => setConfirmingCat(null)}>Cancel</button>
-              <button className="btn btn-ink btn-sm" autoFocus onClick={confirmAddCat}>
-                {confirmingCat.similar ? "Add anyway" : "Yes, add"}
+              <button className="btn btn-ghost btn-sm" disabled={catBusy === "add"} onClick={() => setConfirmingCat(null)}>Cancel</button>
+              <button className="btn btn-ink btn-sm" autoFocus onClick={confirmAddCat} disabled={catBusy === "add"} aria-busy={catBusy === "add"}>
+                <BusyLabel busy={catBusy === "add"} text="Adding…">{confirmingCat.similar ? "Add anyway" : "Yes, add"}</BusyLabel>
               </button>
             </div>
           </div>
@@ -448,7 +467,7 @@ function Content() {
       )}
 
       {removing && modal(
-        <div className="modal-backdrop" onClick={() => setRemoving(null)}>
+        <div className="modal-backdrop" onClick={() => { if (!catBusy) setRemoving(null); }}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true" aria-label={`Remove ${removing.name}`}>
             <h3>Remove “{removing.name}”?</h3>
             {removingCount > 0 ? (
@@ -470,8 +489,10 @@ function Content() {
             )}
             {removing.error && <div className="form-error" role="alert">{removing.error}</div>}
             <div className="modal-actions">
-              <button className="btn btn-ghost btn-sm" autoFocus onClick={() => setRemoving(null)}>Cancel</button>
-              <button className="btn btn-danger btn-sm" onClick={confirmRemove}>Yes, remove</button>
+              <button className="btn btn-ghost btn-sm" autoFocus disabled={catBusy === "remove"} onClick={() => setRemoving(null)}>Cancel</button>
+              <button className="btn btn-danger btn-sm" onClick={confirmRemove} disabled={catBusy === "remove"} aria-busy={catBusy === "remove"}>
+                <BusyLabel busy={catBusy === "remove"} text="Removing…">Yes, remove</BusyLabel>
+              </button>
             </div>
           </div>
         </div>,

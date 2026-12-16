@@ -143,6 +143,23 @@ class SupabaseApi:
         except httpx.HTTPError:
             pass
 
+    def upload_object(self, bucket: str, path: str, content: bytes, content_type: str) -> str:
+        """Upload a file to a Storage bucket with the service key and return its public URL."""
+        response = self._http.post(
+            f"{self.base}/storage/v1/object/{bucket}/{path}",
+            content=content,
+            headers={
+                "apikey": self.service_key,
+                "Authorization": f"Bearer {self.service_key}",
+                "Content-Type": content_type,
+                "Cache-Control": "max-age=31536000",
+                "x-upsert": "false",
+            },
+            timeout=60.0,
+        )
+        self._json(response)
+        return f"{self.base}/storage/v1/object/public/{bucket}/{path}"
+
     @staticmethod
     def _json(response: httpx.Response) -> Any:
         if response.status_code >= 400:
