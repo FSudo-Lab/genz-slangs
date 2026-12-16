@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import { LeaderboardContentSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import type { LeaderRow } from "@/lib/types";
 
 export default function LeaderboardPage() {
-  const { leaders, currentUser } = useStore();
+  const { ready, leaders, currentUser } = useStore();
   const [tab, setTab] = useState<0 | 1>(0);
 
   useEffect(() => {
@@ -74,7 +75,9 @@ export default function LeaderboardPage() {
         <AdSlot zone="leaderboard:above-podium" />
       </div>
 
-      {rows.length === 0 ? (
+      {!ready ? (
+        <LeaderboardContentSkeleton />
+      ) : rows.length === 0 ? (
         <div className="empty">
           <svg className="empty-ico" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden="true">
             <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />

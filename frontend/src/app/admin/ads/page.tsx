@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { AdsManagerSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import type { Ad, AdCreative, AdMedia } from "@/lib/types";
 import { saveAdMedia, useAdMediaUrl } from "@/lib/adMedia";
@@ -448,7 +449,7 @@ export default function AdminAdsPage() {
     );
   }, [ads, publishedAds, adPlacements, publishedPlacements]);
 
-  if (!ready) return <div className="loading"><div className="spinner" /></div>;
+  if (!ready) return <AdsManagerSkeleton />;
   if (!currentUser || currentUser.role !== "admin") return null;
 
   const wordSlug = approved[0]?.slug ?? "";

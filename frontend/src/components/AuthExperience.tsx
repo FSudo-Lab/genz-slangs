@@ -105,11 +105,9 @@ function Kinetic({ text, play }: { text: string; play: boolean }) {
   );
 }
 
-/** Where to go after auth. Only same-site paths are allowed. */
+/** Where to go after a successful log in or sign up: always the homepage, never the page the user was on before. */
 function nextPath(): string {
-  if (typeof window === "undefined") return "/archive";
-  const n = new URLSearchParams(window.location.search).get("next");
-  return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/login") && !n.startsWith("/signup") ? n : "/archive";
+  return "/";
 }
 
 /* ---------- validation (client side; the API must enforce the same rules later) ---------- */
@@ -1254,7 +1252,7 @@ export default function AuthExperience({ initialMode }: { initialMode: Mode }) {
               <path d="M30 52 L45 66 L71 36" />
             </svg>
             <h3>{done.kind === "signup" ? `You're in, ${done.name}.` : `Welcome back, ${done.name}.`}</h3>
-            <p>{nextPath() === "/submit" ? "Taking you back to your submission." : done.kind === "signup" ? "Taking you to the archive." : "Pulling up the archive."}</p>
+            <p>Taking you to the homepage.</p>
           </div>
         )}
       </div>

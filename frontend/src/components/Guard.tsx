@@ -1,33 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { PageFallbackSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import type { Role } from "@/lib/types";
 
 /** Client-side route guard for the MVP. Real app: enforce on the API (FastAPI) too — never trust the client. */
-export default function Guard({ role, children }: { role?: Role; children: ReactNode }) {
+export default function Guard({
+  role,
+  fallback,
+  children,
+}: {
+  role?: Role;
+  fallback?: ReactNode;
+  children: ReactNode;
+}) {
   const { ready, currentUser } = useStore();
-  const pathname = usePathname();
-  const next = encodeURIComponent(pathname);
 
-  if (!ready)
-    return (
-      <div className="loading">
-        <div className="spinner" />
-      </div>
-    );
+  if (!ready) return <>{fallback ?? <PageFallbackSkeleton />}</>;
 
   if (!currentUser)
     return (
       <div className="container section">
         <div className="gate-card">
           <h2 className="gate-title">Log in to submit</h2>
-          <p className="gate-sub">Browsing is open to everyone. You only need an account when you submit a word. We&apos;ll bring you right back here.</p>
+          <p className="gate-sub">Browsing is open to everyone. You only need an account when you submit a word.</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-            <Link href={`/login?next=${next}`} className="btn btn-primary">Log in</Link>
-            <Link href={`/signup?next=${next}`} className="btn btn-ghost">Create an account</Link>
+            <Link href="/login" className="btn btn-primary">Log in</Link>
+            <Link href="/signup" className="btn btn-ghost">Create an account</Link>
             <Link href="/archive" className="btn btn-ghost">Keep browsing</Link>
           </div>
         </div>
