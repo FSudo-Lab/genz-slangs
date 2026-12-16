@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import { WordDetailSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import { formatNumber, timeAgo } from "@/lib/utils";
 
@@ -23,12 +24,7 @@ export default function WordPage() {
 
   const sorted = useMemo(() => [...approved].sort((a, b) => a.word.localeCompare(b.word)), [approved]);
 
-  if (!ready)
-    return (
-      <div className="loading">
-        <div className="spinner" />
-      </div>
-    );
+  if (!ready) return <WordDetailSkeleton />;
 
   if (!slang)
     return (

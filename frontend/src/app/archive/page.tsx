@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import { ArchiveCardsSkeleton, ArchivePageSkeleton, Sk } from "@/components/Skeletons";
 import SlangCard from "@/components/SlangCard";
 import { useStore } from "@/lib/store";
 import { firstLetter } from "@/lib/utils";
@@ -247,7 +248,7 @@ function ArchiveInner() {
               }}
             >
               {c}
-              <small>{c === "All" ? approved.length : counts.get(c)}</small>
+              {ready && <small>{c === "All" ? approved.length : counts.get(c)}</small>}
             </button>
           ))}
         </div>
@@ -255,7 +256,7 @@ function ArchiveInner() {
         <div className="am-util">
           <div className="am-count">
             <span>
-              {results.length} {results.length === 1 ? "entry" : "entries"}
+              {ready ? `${results.length} ${results.length === 1 ? "entry" : "entries"}` : <Sk w={74} h={12} className="sk-inline" />}
             </span>
             {filtered && (
               <button className="count-clear" onClick={reset}>
@@ -391,7 +392,7 @@ function ArchiveInner() {
             className={`fchip ${category === "All" && !letter ? "on" : ""}`}
             onClick={() => { setCategory("All"); setLetter(null); setShowCats(false); setShowLetters(false); }}
           >
-            All <small>{approved.length}</small>
+            All {ready && <small>{approved.length}</small>}
           </button>
           <button
             className={`fchip fchip-toggle ${showCats || category !== "All" ? "on" : ""}`}
@@ -430,12 +431,18 @@ function ArchiveInner() {
 
       <div className="count-note arch-d">
         <span className="count-text">
-          <b>{results.length}</b> {results.length === 1 ? "word" : "words"}
-          {filtered ? " match" : ""}
-          {filtered && (
-            <button className="count-clear" onClick={reset}>
-              Clear filters
-            </button>
+          {ready ? (
+            <>
+              <b>{results.length}</b> {results.length === 1 ? "word" : "words"}
+              {filtered ? " match" : ""}
+              {filtered && (
+                <button className="count-clear" onClick={reset}>
+                  Clear filters
+                </button>
+              )}
+            </>
+          ) : (
+            <Sk w={86} h={13} className="sk-inline" />
           )}
         </span>
         <div className="grid-toggle" role="group" aria-label="Grid columns">
@@ -467,7 +474,9 @@ function ArchiveInner() {
 
       <div className="archive-body">
         <div className="archive-main" ref={resultsTopRef}>
-          {results.length === 0 ? (
+          {!ready ? (
+            <ArchiveCardsSkeleton cols={gridCols} count={6} />
+          ) : results.length === 0 ? (
             <div className="empty">
               <img src="/magnifier.png" alt="" width={80} height={80} style={{ marginBottom: 8 }} />
               <h2>No match{q ? ` for "${q}"` : ""}</h2>
@@ -531,13 +540,7 @@ function ArchiveInner() {
 
 export default function ArchivePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="loading">
-          <div className="spinner" />
-        </div>
-      }
-    >
+    <Suspense fallback={<ArchivePageSkeleton />}>
       <ArchiveInner />
     </Suspense>
   );

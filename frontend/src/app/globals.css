@@ -1140,3 +1140,33 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
   .pw-rules { grid-template-columns: 1fr; }
   .pw-actions .btn, .pw-card .form-actions .btn { flex: 1 1 100%; }
 }
+
+/* ---------- GA-31: System-wide Skeleton Loading (matches Login .sk shimmer) ---------- */
+.sk {
+  display: block;
+  border-radius: 0;
+  background: linear-gradient(100deg, rgba(20, 20, 19, 0.05) 30%, rgba(20, 20, 19, 0.1) 50%, rgba(20, 20, 19, 0.05) 70%);
+  background-size: 220% 100%;
+  animation: skShine 1.3s linear infinite;
+}
+@keyframes skShine {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+.sk-inline { display: inline-block; vertical-align: middle; }
+.sk-stack { display: grid; gap: 10px; }
+.sk-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sk-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sk-card { pointer-events: none; }
+.sk-card:hover { transform: none; box-shadow: none; background: var(--paper); }
+.sk-stat-num { width: 72px; height: 28px; margin-bottom: 6px; }
+.sk-wotd { display: grid; gap: 12px; min-height: 156px; pointer-events: none; }
+.sk-wotd:hover { transform: none; box-shadow: none; }
+.sk-sub-item { background: transparent; border-bottom: 1px solid var(--line); padding: 22px 0 22px 20px; position: relative; display: grid; gap: 10px; }
+.sk-sub-item::before { content: ""; position: absolute; left: 0; top: 22px; bottom: 22px; width: 3px; background: var(--line); }
+.sk-form-field { display: grid; gap: 6px; }
+.sk-am-col { display: grid; gap: 12px; align-content: start; }
+.sk-am-preview { width: 100%; min-height: 440px; border: 1px solid var(--line); background: var(--paper); padding: 20px; display: grid; gap: 14px; align-content: start; }
+@media (prefers-reduced-motion: reduce) {
+  .sk { animation: none; }
+}

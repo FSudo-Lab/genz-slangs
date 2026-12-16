@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
+import { ReviewQueueSkeleton } from "@/components/Skeletons";
 import StatusBadge from "@/components/StatusBadge";
 import { useStore } from "@/lib/store";
 import { timeAgo } from "@/lib/utils";
@@ -248,7 +249,7 @@ function Content() {
 
 export default function AdminPage() {
   return (
-    <Guard role="admin">
+    <Guard role="admin" fallback={<ReviewQueueSkeleton />}>
       <Content />
     </Guard>
   );
