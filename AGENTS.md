@@ -25,7 +25,7 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 
 ## Leaderboards (Top 10, admins excluded)
 - **Most viewed:** sum of `views` across the user's APPROVED slang.
-- **Most submitted:** count of the user's APPROVED slang.
+- **Most published:** count of the user's APPROVED slang.
 - Views: +1 per word per browser session (guests included).
 
 ## Stack
