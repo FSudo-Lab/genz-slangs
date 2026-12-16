@@ -25,7 +25,7 @@ export default function LeaderboardPage() {
   );
   const rows = sorted.slice(0, 10);
   const maxScore = Math.max(1, ...rows.map(score));
-  const unit = tab === 0 ? "views" : "approved words";
+  const unit = tab === 0 ? "views" : "published words";
   const sub = (r: LeaderRow) => (tab === 0 ? `${r.approvedCount} words` : `${r.totalViews.toLocaleString()} views`);
   const podium = rows.slice(0, 3);
   const rest = rows.slice(3);
@@ -37,7 +37,7 @@ export default function LeaderboardPage() {
     <div className="container section" style={{ paddingTop: 20 }}>
       <h1 className="page-title">Top 10</h1>
       <p className="lead" style={{ marginBottom: 28 }}>
-        Most viewed counts every view on your approved words. Most submitted counts your approved words. Pending and rejected words don&apos;t count.
+        Most viewed counts every view on your published words. Most published counts how many of your words made it into the archive. Pending and rejected words don&apos;t count.
       </p>
 
       <div className="tabs" data-i={tab} role="tablist">
@@ -46,7 +46,7 @@ export default function LeaderboardPage() {
           Most viewed
         </button>
         <button role="tab" aria-selected={tab === 1} className="tab" onClick={() => setTab(1)}>
-          Most submitted
+          Most published
         </button>
       </div>
 

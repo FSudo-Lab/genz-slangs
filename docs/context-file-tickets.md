@@ -339,3 +339,34 @@ Add a section here after finishing each ticket, using the same headings. Link th
 
 - Google Cloud OAuth consent screen (`Gen Archives`) is in **Testing** mode with team + QA Gmail addresses added under Test users (`5 / 100`). Before public launch on Vercel, add the production domain to Supabase Redirect URLs, Google Authorized JavaScript origins, and Branding (homepage + privacy policy URL), then click **Publish App**.
 - Physical-device checks were not run.
+
+## GA-30 — Rename Most Submitted to Most Published
+
+- Priority: Low. Type: Improvement. Role: Guest / Registered User.
+- Ticket branch: `task/GA-30-Rename-Most-Submitted-To-Most-Published`. Base: `development` at `dde2734`.
+- Evidence: The Top 10 tab **Most submitted** only counts a user's approved words, but the label suggests pending and rejected submissions count too.
+
+### Implementation
+
+- Renamed the second Top 10 tab from **Most submitted** to **Most published**. Approved words are the ones published in the public archive, so the label now matches what is counted.
+- Reworded the page description: "Most viewed counts every view on your published words. Most published counts how many of your words made it into the archive. Pending and rejected words don't count."
+- The "your rank" banner on the Most published tab now reads "You have N published words."
+- Ranking logic is unchanged: Most published still counts only approved words, with total views as the tiebreaker.
+
+### Files changed
+
+- `frontend/src/app/leaderboard/page.tsx` renames the tab, the description, and the banner unit.
+- `AGENTS.md` renames the leaderboard rule to **Most published**.
+- `backend/app/routers/leaderboard.py` updates the endpoint docstring only.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- No other user-facing text says "Most submitted". Other pages keep "approved words" where they talk about review status (My words, Submit form, Admin library).
+- No database, API, or dependency changes.
+
+### Pending
+
+- Check the tab and banner on `/leaderboard` in the browser, including at 375 px.
+- Physical-device checks were not run.

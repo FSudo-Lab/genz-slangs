@@ -11,5 +11,5 @@ router = APIRouter(prefix="/api/leaderboard", tags=["Leaderboard"])
 
 @router.get("", response_model=LeaderboardResponse)
 def get_leaderboard(repo: DataRepository = Depends(get_repo)) -> LeaderboardResponse:
-    """Return Top 10 most viewed and most submitted contributors (admins excluded)."""
+    """Return Top 10 most viewed and most published contributors (admins excluded)."""
     return compute_leaderboard(repo)
