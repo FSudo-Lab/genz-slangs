@@ -7,11 +7,9 @@ import { useStore } from "@/lib/store";
 
 const NEXT_STORAGE_KEY = "gen-archives:oauth-next";
 
-function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/login") || raw.startsWith("/signup")) {
-    return "/archive";
-  }
-  return raw;
+/** Google sign-in always lands on the homepage, like a normal log in. */
+function safeNext(_raw: string | null): string {
+  return "/";
 }
 
 export default function GoogleAuthCallbackPage() {
@@ -40,7 +38,7 @@ export default function GoogleAuthCallbackPage() {
       return;
     }
 
-    let next = "/archive";
+    let next = "/";
     try {
       next = safeNext(sessionStorage.getItem(NEXT_STORAGE_KEY));
       sessionStorage.removeItem(NEXT_STORAGE_KEY);
