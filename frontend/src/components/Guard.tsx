@@ -3,21 +3,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { PageFallbackSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import type { Role } from "@/lib/types";
 
 /** Client-side route guard for the MVP. Real app: enforce on the API (FastAPI) too — never trust the client. */
-export default function Guard({ role, children }: { role?: Role; children: ReactNode }) {
+export default function Guard({
+  role,
+  fallback,
+  children,
+}: {
+  role?: Role;
+  fallback?: ReactNode;
+  children: ReactNode;
+}) {
   const { ready, currentUser } = useStore();
   const pathname = usePathname();
   const next = encodeURIComponent(pathname);
 
-  if (!ready)
-    return (
-      <div className="loading">
-        <div className="spinner" />
-      </div>
-    );
+  if (!ready) return <>{fallback ?? <PageFallbackSkeleton />}</>;
 
   if (!currentUser)
     return (

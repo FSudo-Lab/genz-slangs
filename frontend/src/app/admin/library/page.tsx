@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
+import { WordLibrarySkeleton } from "@/components/Skeletons";
 import SubmitForm from "@/components/SubmitForm";
 import { useStore } from "@/lib/store";
 import { CATEGORY_MAX, CATEGORY_MIN, checkCategoryName } from "@/lib/categories";
@@ -482,7 +483,7 @@ function Content() {
 
 export default function WordLibraryPage() {
   return (
-    <Guard role="admin">
+    <Guard role="admin" fallback={<WordLibrarySkeleton />}>
       <Content />
     </Guard>
   );

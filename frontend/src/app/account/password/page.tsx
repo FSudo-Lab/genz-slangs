@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import Guard from "@/components/Guard";
 import { PasswordChecklist, PasswordField } from "@/components/PasswordField";
+import { PasswordFormSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import { passwordProblem } from "@/lib/password";
 
@@ -123,7 +124,7 @@ function ChangePasswordForm() {
 
 export default function ChangePasswordPage() {
   return (
-    <Guard>
+    <Guard fallback={<PasswordFormSkeleton fields={3} />}>
       <div className="container section pw-page">
         <div className="form-card pw-card">
           <ChangePasswordForm />

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import Guard from "@/components/Guard";
 import SearchBar from "@/components/SearchBar";
+import { MyWordsSkeleton } from "@/components/Skeletons";
 import SlangCard from "@/components/SlangCard";
 import StatusBadge from "@/components/StatusBadge";
 import SubmitForm from "@/components/SubmitForm";
@@ -203,7 +204,7 @@ function Content() {
 
 export default function MySubmissionsPage() {
   return (
-    <Guard>
+    <Guard fallback={<MyWordsSkeleton />}>
       <Content />
     </Guard>
   );
