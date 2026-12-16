@@ -286,6 +286,19 @@ Add a section here after finishing each ticket, using the same headings. Link th
   - Admin and user dropdowns and the phone menu show Change password. Logged-out visitors get the login gate. Both pages fit at 375 px.
 - Supabase email, end-to-end: the Forgot password request sent through Supabase + Brevo delivered the reset email to a real Gmail inbox.
 
+### Revision: log in always goes to the homepage
+
+- **Problem:** after logging out on the Change Password page and logging back in, the user was sent back to Change Password. The Log in links remembered the current page (`/login?next=/account/password`).
+- **Fix:** every successful log in, sign up and Google sign-in now goes to the homepage (`/`).
+  - The Log in and Create account links in the header and the login gate no longer add `?next=`.
+  - Old links that still carry `?next=` are ignored.
+  - The success message now says "Taking you to the homepage."
+- **Files:** `frontend/src/components/AuthExperience.tsx` (`nextPath`), `frontend/src/app/auth/callback/page.tsx` (Google), `frontend/src/components/Guard.tsx`, `frontend/src/components/Navbar.tsx`.
+- **Verified:**
+  - Opened Change Password, logged out there, logged back in, and landed on `/`.
+  - `/login?next=/account/password` also lands on `/`.
+  - `npx tsc --noEmit` passed.
+
 ### Pending
 
 - **Email setup (done):**
@@ -371,6 +384,51 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - Check the tab and banner on `/leaderboard` in the browser, including at 375 px.
 - Physical-device checks were not run.
 
+## GA-31 — Implement Skeleton Loading Across the System
+
+- Priority: Medium. Type: UI/UX Improvement. Role: Guest / Registered User / Admin.
+- Ticket branch: `feature/GA-31-Implement-Skeleton-Loading-Across-the-System`. Base: `development` at `9b1d0fa`.
+- Evidence: While pages loaded, Home, Archive, and Top 10 briefly flashed `0` counts or empty-state messages before data arrived, while guarded/detail pages showed only a generic `.spinner`.
+
+### Implementation
+
+- Added a shared `.sk` shimmer primitive and layout helper styles in `frontend/src/app/globals.css` matching the existing Login page skeleton (`.auth .sk`: square corners, `linear-gradient(100deg, rgba(20, 20, 19, 0.05) 30%, rgba(20, 20, 19, 0.1) 50%, rgba(20, 20, 19, 0.05) 70%)`, `skShine 1.3s linear infinite`, respecting `prefers-reduced-motion`).
+- Created `frontend/src/components/Skeletons.tsx` with layout-matched skeleton placeholders (`aria-busy="true"`) for every listed page.
+- Updated `frontend/src/components/Guard.tsx` to accept an optional `fallback` prop and render skeletons instead of `.spinner` while `!ready`.
+- Wired skeletons into all 11 pages:
+  - **Home (`/`):** stats (no `0` flash), Word of the Day card, Trending Right Now (6 card placeholders), and Top Contributors (3 rows).
+  - **Archive (`/archive`):** word cards grid (`cols-2`/`cols-3`), count indicator (no `0` or empty-state flash), and `<Suspense>` fallback.
+  - **Word Details (`/word/[slug]`):** category tag, word heading, meaning, action buttons, example/meta panel, and related words.
+  - **Top 10 (`/leaderboard`):** top 3 podium cards and rows 4–10 (no empty-state flash).
+  - **My Words (`/my-submissions`):** title/views summary, search bar, filter tabs, and word list.
+  - **Add Slang (`/submit`):** submission form fields, category chips, and live preview card.
+  - **Change Password (`/account/password`):** 3 password fields and action buttons.
+  - **Reset Password (`/reset-password`):** 2 password fields and action buttons while verifying the link.
+  - **Review Queue (`/admin`):** summary pills, tabs, search bar, and submission list.
+  - **Word Library (`/admin/library`):** counts, tabs, search/category filters, and word list.
+  - **Ads Manager (`/admin/ads`):** header and 3-column workspace (ad library, page preview, and settings panel).
+
+### Files changed
+
+- `frontend/src/app/globals.css` adds the shared `.sk` shimmer primitive, `skShine` keyframes, skeleton layout helpers, and reduced-motion rule.
+- `frontend/src/components/Skeletons.tsx` adds reusable skeleton components for all 11 pages.
+- `frontend/src/components/Guard.tsx` adds the `fallback` prop and removes the `.spinner` loading view.
+- `frontend/src/app/page.tsx`, `archive/page.tsx`, `word/[slug]/page.tsx`, `leaderboard/page.tsx`, `my-submissions/page.tsx`, `submit/page.tsx`, `account/password/page.tsx`, `reset-password/page.tsx`, `admin/page.tsx`, `admin/library/page.tsx`, and `admin/ads/page.tsx` wire their page-specific skeletons while loading.
+- `docs/context-file-tickets.md` records the implementation and verification.
+
+### Verification
+
+- Confirmed `0` remaining `className="spinner"` usages across `frontend/src`.
+- `npx tsc --noEmit` and `npm run build` passed with 0 errors across all 18 routes.
+- Playwright verification with pending API requests across desktop (`1280 × 800`) and mobile (`390 × 844`):
+  - All tested pages rendered `.sk` placeholders (`10`–`72` blocks per page), `0` `.spinner` elements, `0` premature `0`/empty-state flashes, `0` page errors, and `0` mobile horizontal overflow.
+- Visually inspected captured skeleton screenshots for Home, Archive, and Ads Manager.
+- No database, API, or dependency changes.
+
+### Pending
+
+- Physical-device checks were not run.
+
 ## GA-34 — Store Ad Media in Supabase
 
 - Type: New Feature. Role: Admin (uploads) / All visitors (see ads). Page: Admin Ads.
@@ -389,7 +447,7 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - **Busy buttons across the system:** the same spinner and label (new `BusyLabel` component) now appear on every button that waits for the server. Review: **Approve** ("Approving…") and **Reject** ("Rejecting…"); the dialog stays open until the server answers and shows the error there if it fails. Submit and edit forms (`SubmitForm`): the confirm button ("Saving…"), with Go back and the overlay blocked. Password pages: **Save** ("Saving…"). Word Library: **Yes, add**, rename **Save**, **Yes, remove** and **Yes, delete** ("Adding…", "Saving…", "Removing…", "Deleting…"); each dialog stays open until the server answers and shows the error if it fails. A busy button is now lighter (opacity 0.65) and can't be pressed again, so it is clear the click registered. `reject()` in the store now returns a promise and no longer shows its own error toast, because the Review dialog shows the error.
 - **Activate button on paused ads:** the play button of a paused ad in the Ad Library was faded (opacity 0.45), so it looked disabled. It is now a solid accent-color button with a white icon (dark on hover), so it is clear it can be clicked to turn the ad back on.
 - **Ads in the same slot take turns every 10 seconds:** before, a slot with two or more ads picked one at random on each page load and kept it. Now `AdSlot` shows the next ad (or picture) in the slot every 10 seconds, in order, looping. It waits while the tab is hidden or the ad has keyboard focus. Hovering does not pause it: an earlier version paused on hover, and because the slot is large the pointer often rested on it, so the ads looked stuck on one. The first ad is still random per visit (never the one seen last). The Ads page "Studio tip" text was updated.
-- **No guest view flash on hard refresh (existing bug):** after a hard refresh, the site showed a guest version of the page ("Log in" button, no admin links, "0 words" and "No match" on the Archive) for about 2 s while it checked the saved login, so an admin looked logged out. The new `AppShell` component now shows only a plain page with a spinner (after 0.3 s) until the store is `ready`, then the real page. The saved login is also checked at the same time as the public data instead of after it, so the wait is shorter.
+- **No guest navbar on hard refresh (existing bug):** after a hard refresh, the navbar showed the guest version ("Log in" button, no admin links) for about 2 s while it checked the saved login, so an admin looked logged out. The navbar now shows skeleton placeholders (GA-31 `Sk`) in the account area until the store is `ready`; the page content already uses the GA-31 skeletons. The saved login is also checked at the same time as the public data instead of after it, so the wait is shorter.
 - **Spinners kept turning with reduced motion:** the global `prefers-reduced-motion` rule stopped every animation after one frame, so on computers with animations turned off (Windows "Animation effects" off) every loading spinner looked frozen. Loading spinners are now exempt: they keep turning, slower (1.6 s per turn). Other motion is still reduced.
 - **Slot boxes match the slots:** the Ads page measured the preview once, 0.9 s after it loaded, often before the ads had appeared, so a placed ad's box (for example "aljonicks 970 × 250") was drawn much smaller than its slot. The preview is now measured again whenever its page or ad zones change size (`ResizeObserver` inside the preview, no scroll listeners).
 - **Ad saves no longer overwrite each other:** two saves of the same ad at once (for example "Add another picture" then "Remove" within a few seconds) let the slower save write old data back, leaving the removed picture in place. The store now sends ad saves one after another, and the API runs ad writes one at a time (`_one_write_at_a_time` in `routers/ads.py`).
@@ -406,7 +464,7 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - `frontend/src/app/admin/ads/page.tsx` uploads through the API, limits file types, updates the hints, uses `AdMediaView` for the picture preview, adds busy states to Publish, Publish anyway, Add to Library and Save to ad, posts the draft to the live preview instead of reloading it, and re-measures slot boxes when the preview resizes.
 - `frontend/src/components/AdMediaView.tsx` (new) shows a spinner until an ad picture or video loads.
 - `frontend/src/components/AdSlot.tsx` uses `AdMediaView` and rotates the ads in a slot every 10 seconds.
-- `frontend/src/components/AppShell.tsx` (new) holds the navbar, page and footer until the store is ready; `frontend/src/app/layout.tsx` uses it. `frontend/src/lib/store.tsx` checks the saved login in parallel with the public data.
+- `frontend/src/components/Navbar.tsx` shows skeletons instead of "Log in" until the store is ready. `frontend/src/lib/store.tsx` checks the saved login in parallel with the public data.
 - `frontend/src/components/BusyLabel.tsx` (new) swaps a button label for a spinner and "…ing" text while it waits.
 - `frontend/src/app/admin/page.tsx` adds busy states to Approve and Reject and keeps the dialog open until done.
 - `frontend/src/app/admin/library/page.tsx` adds busy states to add, rename and remove category and to delete word.
@@ -417,13 +475,13 @@ Add a section here after finishing each ticket, using the same headings. Link th
 
 ### Verification
 
-- `python -m pytest -q` passed (`17 passed`, 2 new). `npx tsc --noEmit` passed.
+- `python -m pytest -q` passed (`17 passed`, 2 new). `npx tsc --noEmit` passed. After merging `development` (GA-28, GA-31): pytest `17 passed`, `npx tsc --noEmit` and `npm run build` passed.
 - Ran `009_ad_media_bucket.sql` in the Supabase SQL Editor. The bucket is public, 10 MB, with the six allowed types.
 - Live: an admin upload through `POST /api/ads/media` returned a `…/storage/v1/object/public/ad-media/2026/12/….png` URL. The file downloaded without logging in, byte-for-byte identical. The test file was then deleted from the bucket.
 - Without the bucket, the endpoint returned 502 with the friendly message instead of crashing.
 - Live preview, checked in the browser: "Add another picture" then "Remove" caused 0 preview reloads, no "Loading preview…" and picture 1 stayed visible. Posting an empty draft emptied the slot in place.
 - Busy buttons, checked with every ad write held for 3 s and then cancelled (nothing reached the server): after **Publish anyway**, both publish buttons showed the spinner and "Publishing…", were disabled with `aria-busy="true"`, and Go back was disabled. They returned to "Publish Changes" when the request ended.
-- Hard refresh, checked in the browser logged in as admin on `/archive`, sampled every 50 ms: the page went straight from the loading spinner to the real page ("archivist + Add Slang", "34 words"). The guest navbar, "0 words" and "No match" never appeared.
+- Hard refresh, checked in the browser logged in as admin on `/archive` after merging GA-31: the navbar went from skeletons straight to "archivist + Add Slang". "Log in" never appeared.
 - Rotation, checked in the browser on Home with "aljonicks" and "sa" both published in Below Hero: the picture changed at 6 s, 16 s, 26 s and 36 s, alternating between the two.
 - Reduced motion, checked in the browser with `prefers-reduced-motion: reduce`: a busy button's spinner had `animation-duration: 1.6s` and `animation-iteration-count: infinite` (it keeps turning), and the button's opacity was 0.65.
 - Slot box, checked at 1920 × 1000: the "aljonicks" box and the Home "Below Hero" slot had the same position and size on screen (723 × 186 px), with the picture inside it.
@@ -438,5 +496,5 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - Each ad save still deletes and re-inserts every ad (about 2–4 s on the free plan). During that window a read of the ads (the Ads page loading, or a visitor loading an ad slot) can briefly see no ads. Replacing it with per-ad updates in one transaction would be faster and safer. Left for a separate ticket.
 - Files are served with a 1-year cache. Each upload gets a new random name, so replacing an image always shows the new one, but a deleted file can stay reachable from the CDN for a while.
 - The browser-only IndexedDB code (`frontend/src/lib/adMedia.ts`) is kept so old creatives in the uploading admin's browser still preview. It can be removed once all ads are re-uploaded.
-- `npm run build` and a full upload through the Ads page UI were not run. The busy states on Review, Word Library, the submit form and the password pages were type-checked but not clicked through in the browser.
+- A full upload through the Ads page UI was not run. The busy states on Review, Word Library, the submit form and the password pages were type-checked but not clicked through in the browser.
 - Physical-device checks were not run.

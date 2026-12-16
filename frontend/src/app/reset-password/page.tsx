@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import BusyLabel from "@/components/BusyLabel";
 import { PasswordChecklist, PasswordField } from "@/components/PasswordField";
+import { PasswordFormSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import { passwordProblem } from "@/lib/password";
 
@@ -96,11 +97,7 @@ export default function ResetPasswordPage() {
   return (
     <div className="container section pw-page">
       <div className="form-card pw-card">
-        {view === "checking" && (
-          <div className="loading" style={{ minHeight: 160 }}>
-            <div className="spinner" />
-          </div>
-        )}
+        {view === "checking" && <PasswordFormSkeleton fields={2} wrapped={false} />}
 
         {view === "invalid" && (
           <div className="pw-state" role="alert">
