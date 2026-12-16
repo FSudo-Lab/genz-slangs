@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Guard from "@/components/Guard";
+import { SubmitPageSkeleton } from "@/components/Skeletons";
 import SubmitForm from "@/components/SubmitForm";
 import { useStore } from "@/lib/store";
 import type { Slang, SubmitInput } from "@/lib/types";
@@ -17,7 +18,7 @@ export default function SubmitPage() {
     .filter((s): s is Slang => Boolean(s));
 
   return (
-    <Guard>
+    <Guard fallback={<SubmitPageSkeleton />}>
       <div className="container section" style={{ paddingTop: 20 }}>
         <h1 className="page-title">Submit a word</h1>
         <p className="lead" style={{ marginBottom: 32 }}>

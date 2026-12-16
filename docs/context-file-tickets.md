@@ -286,6 +286,19 @@ Add a section here after finishing each ticket, using the same headings. Link th
   - Admin and user dropdowns and the phone menu show Change password. Logged-out visitors get the login gate. Both pages fit at 375 px.
 - Supabase email, end-to-end: the Forgot password request sent through Supabase + Brevo delivered the reset email to a real Gmail inbox.
 
+### Revision: log in always goes to the homepage
+
+- **Problem:** after logging out on the Change Password page and logging back in, the user was sent back to Change Password. The Log in links remembered the current page (`/login?next=/account/password`).
+- **Fix:** every successful log in, sign up and Google sign-in now goes to the homepage (`/`).
+  - The Log in and Create account links in the header and the login gate no longer add `?next=`.
+  - Old links that still carry `?next=` are ignored.
+  - The success message now says "Taking you to the homepage."
+- **Files:** `frontend/src/components/AuthExperience.tsx` (`nextPath`), `frontend/src/app/auth/callback/page.tsx` (Google), `frontend/src/components/Guard.tsx`, `frontend/src/components/Navbar.tsx`.
+- **Verified:**
+  - Opened Change Password, logged out there, logged back in, and landed on `/`.
+  - `/login?next=/account/password` also lands on `/`.
+  - `npx tsc --noEmit` passed.
+
 ### Pending
 
 - **Email setup (done):**
@@ -369,6 +382,51 @@ Add a section here after finishing each ticket, using the same headings. Link th
 ### Pending
 
 - Check the tab and banner on `/leaderboard` in the browser, including at 375 px.
+- Physical-device checks were not run.
+
+## GA-31 — Implement Skeleton Loading Across the System
+
+- Priority: Medium. Type: UI/UX Improvement. Role: Guest / Registered User / Admin.
+- Ticket branch: `feature/GA-31-Implement-Skeleton-Loading-Across-the-System`. Base: `development` at `9b1d0fa`.
+- Evidence: While pages loaded, Home, Archive, and Top 10 briefly flashed `0` counts or empty-state messages before data arrived, while guarded/detail pages showed only a generic `.spinner`.
+
+### Implementation
+
+- Added a shared `.sk` shimmer primitive and layout helper styles in `frontend/src/app/globals.css` matching the existing Login page skeleton (`.auth .sk`: square corners, `linear-gradient(100deg, rgba(20, 20, 19, 0.05) 30%, rgba(20, 20, 19, 0.1) 50%, rgba(20, 20, 19, 0.05) 70%)`, `skShine 1.3s linear infinite`, respecting `prefers-reduced-motion`).
+- Created `frontend/src/components/Skeletons.tsx` with layout-matched skeleton placeholders (`aria-busy="true"`) for every listed page.
+- Updated `frontend/src/components/Guard.tsx` to accept an optional `fallback` prop and render skeletons instead of `.spinner` while `!ready`.
+- Wired skeletons into all 11 pages:
+  - **Home (`/`):** stats (no `0` flash), Word of the Day card, Trending Right Now (6 card placeholders), and Top Contributors (3 rows).
+  - **Archive (`/archive`):** word cards grid (`cols-2`/`cols-3`), count indicator (no `0` or empty-state flash), and `<Suspense>` fallback.
+  - **Word Details (`/word/[slug]`):** category tag, word heading, meaning, action buttons, example/meta panel, and related words.
+  - **Top 10 (`/leaderboard`):** top 3 podium cards and rows 4–10 (no empty-state flash).
+  - **My Words (`/my-submissions`):** title/views summary, search bar, filter tabs, and word list.
+  - **Add Slang (`/submit`):** submission form fields, category chips, and live preview card.
+  - **Change Password (`/account/password`):** 3 password fields and action buttons.
+  - **Reset Password (`/reset-password`):** 2 password fields and action buttons while verifying the link.
+  - **Review Queue (`/admin`):** summary pills, tabs, search bar, and submission list.
+  - **Word Library (`/admin/library`):** counts, tabs, search/category filters, and word list.
+  - **Ads Manager (`/admin/ads`):** header and 3-column workspace (ad library, page preview, and settings panel).
+
+### Files changed
+
+- `frontend/src/app/globals.css` adds the shared `.sk` shimmer primitive, `skShine` keyframes, skeleton layout helpers, and reduced-motion rule.
+- `frontend/src/components/Skeletons.tsx` adds reusable skeleton components for all 11 pages.
+- `frontend/src/components/Guard.tsx` adds the `fallback` prop and removes the `.spinner` loading view.
+- `frontend/src/app/page.tsx`, `archive/page.tsx`, `word/[slug]/page.tsx`, `leaderboard/page.tsx`, `my-submissions/page.tsx`, `submit/page.tsx`, `account/password/page.tsx`, `reset-password/page.tsx`, `admin/page.tsx`, `admin/library/page.tsx`, and `admin/ads/page.tsx` wire their page-specific skeletons while loading.
+- `docs/context-file-tickets.md` records the implementation and verification.
+
+### Verification
+
+- Confirmed `0` remaining `className="spinner"` usages across `frontend/src`.
+- `npx tsc --noEmit` and `npm run build` passed with 0 errors across all 18 routes.
+- Playwright verification with pending API requests across desktop (`1280 × 800`) and mobile (`390 × 844`):
+  - All tested pages rendered `.sk` placeholders (`10`–`72` blocks per page), `0` `.spinner` elements, `0` premature `0`/empty-state flashes, `0` page errors, and `0` mobile horizontal overflow.
+- Visually inspected captured skeleton screenshots for Home, Archive, and Ads Manager.
+- No database, API, or dependency changes.
+
+### Pending
+
 - Physical-device checks were not run.
 
 ## GA-32 — Optimize Navigation Speed Within the System
