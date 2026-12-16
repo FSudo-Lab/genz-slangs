@@ -286,6 +286,19 @@ Add a section here after finishing each ticket, using the same headings. Link th
   - Admin and user dropdowns and the phone menu show Change password. Logged-out visitors get the login gate. Both pages fit at 375 px.
 - Supabase email, end-to-end: the Forgot password request sent through Supabase + Brevo delivered the reset email to a real Gmail inbox.
 
+### Revision: log in always goes to the homepage
+
+- **Problem:** after logging out on the Change Password page and logging back in, the user was sent back to Change Password. The Log in links remembered the current page (`/login?next=/account/password`).
+- **Fix:** every successful log in, sign up and Google sign-in now goes to the homepage (`/`).
+  - The Log in and Create account links in the header and the login gate no longer add `?next=`.
+  - Old links that still carry `?next=` are ignored.
+  - The success message now says "Taking you to the homepage."
+- **Files:** `frontend/src/components/AuthExperience.tsx` (`nextPath`), `frontend/src/app/auth/callback/page.tsx` (Google), `frontend/src/components/Guard.tsx`, `frontend/src/components/Navbar.tsx`.
+- **Verified:**
+  - Opened Change Password, logged out there, logged back in, and landed on `/`.
+  - `/login?next=/account/password` also lands on `/`.
+  - `npx tsc --noEmit` passed.
+
 ### Pending
 
 - **Email setup (done):**

@@ -41,7 +41,7 @@ export default function Navbar() {
       : []),
   ];
 
-  const loginHref = pathname === "/" ? "/login" : `/login?next=${encodeURIComponent(pathname)}`;
+  const loginHref = "/login";
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   // Most specific match wins, so /admin/ads highlights "Ads" and /admin/library "Word Library" rather than "Review".
   const activeHref = links.filter((l) => isActive(l.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
