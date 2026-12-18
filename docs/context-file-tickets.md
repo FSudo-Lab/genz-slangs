@@ -462,10 +462,13 @@ Add a section here after finishing each ticket, using the same headings. Link th
 
 - `python -m pytest -q`: 22 passed (7 new). The tests cover: a user counted once even after a year, four different viewers each counted, a guest counted again only after 24 hours, a guest without an id still limited, the shown count equal to the recorded views, and 404 for a word that isn't approved.
 - `npx tsc --noEmit` passed.
+- Ran `010_slang_views.sql` in the Supabase SQL Editor. The `slang_views` table exists and every word's count was reset to 0.
+- Live, through the API on "No Cap": a guest's first view returned `counted: true` (1) and the second `counted: false` (still 1). The same for a signed-in admin. Each counted view had one row in `slang_views`. The test views were deleted afterwards and the counts set back to match (0 rows, 0 views on all 34 words).
+- Before the live test, "No Cap" had 1 view with no row in `slang_views`. Its cause was not found; every view counted during testing was recorded. It was set back to 0.
 
 ### Pending
 
-- Run `010_slang_views.sql` in the Supabase SQL Editor. Until then, viewing a word returns an error on Supabase (the function doesn't exist) and nothing is counted.
+- If a word ever shows views with no matching rows in `slang_views`, investigate (see the "No Cap" note above).
 - A guest can still count again by clearing browser data, using a private window or sending a different id. Logged-in counts can't be inflated this way.
 - Each view also updates the word's `updated_at` (existing trigger). Nothing sorts by it today.
 - Physical-device checks were not run.
