@@ -38,7 +38,7 @@ export default function HomePage() {
               </span>
             </h1>
             <p className="hero-sub">
-              Gen Archives is a community-built dictionary for modern slang. Search clear meanings and real examples, submit new words for admin review, and track top contributors. No account needed to browse.
+              Gen Archives explains the slang filling your feed, from Gen Z terms to Pinoy expressions, with plain meanings and real examples. Know a word? Add it.
             </p>
             <SearchBox />
             <div className="hero-actions">
