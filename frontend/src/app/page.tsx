@@ -5,8 +5,8 @@ import { useMemo } from "react";
 import AdSlot from "@/components/AdSlot";
 import CountUp from "@/components/CountUp";
 import SearchBox from "@/components/SearchBox";
-import { DictCardSkeleton, Sk } from "@/components/Skeletons";
-import SlangCard from "@/components/SlangCard";
+import { Sk } from "@/components/Skeletons";
+import TrendingSection, { TrendingSkeleton } from "@/components/TrendingSection";
 import { useStore } from "@/lib/store";
 
 export default function HomePage() {
@@ -81,7 +81,7 @@ export default function HomePage() {
           ) : wotd ? (
             <div className="hero-aside">
               <Link href={`/word/${wotd.slug}`} className="wotd">
-                <small><span>Word of the day</span><span>{wotd.views.toLocaleString()} views</span></small>
+                <small><span>Word of the day</span><span>{wotd.views.toLocaleString()} {wotd.views === 1 ? "view" : "views"}</span></small>
                 <h3>{wotd.word}</h3>
                 <p>{wotd.meaning}</p>
                 <span className="go">
@@ -99,24 +99,15 @@ export default function HomePage() {
 
       <section className="container section">
         <div className="section-head">
-          <h2>Trending right now</h2>
+          <div>
+            <span className="kicker">Most viewed words</span>
+            <h2>Trending right now</h2>
+          </div>
           <Link href="/archive" className="btn btn-line btn-sm">
             {ready ? `See all ${approved.length} words` : "See all words"}
           </Link>
         </div>
-        {!ready ? (
-          <div className="grid" role="status" aria-busy="true" aria-label="Loading trending words">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <DictCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : (
-          <div className="grid">
-            {trending.map((s) => (
-              <SlangCard key={s.id} slang={s} />
-            ))}
-          </div>
-        )}
+        {!ready ? <TrendingSkeleton /> : <TrendingSection words={trending} />}
       </section>
 
       <section className="container section">
