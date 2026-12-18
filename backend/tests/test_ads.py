@@ -37,3 +37,38 @@ def test_ad_lifecycle_validation_and_publish(client: TestClient) -> None:
     live = client.get("/api/ads/zones/home:hero").json()
     assert len(live) == 1
     assert live[0]["id"] == ad_id
+
+
+def test_admin_uploads_ad_media(client: TestClient) -> None:
+    """Admins upload an image and get back media with a URL every visitor can load."""
+    admin = auth_headers(client, "admin@genarchives.test")
+    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+    resp = client.post(
+        "/api/ads/media?name=banner.png",
+        headers={**admin, "Content-Type": "image/png"},
+        content=png,
+    )
+    assert resp.status_code == 201, resp.text
+    media = resp.json()
+    assert media["type"] == "image"
+    assert media["name"] == "banner.png"
+    assert media["url"].startswith("data:image/png;base64,")
+
+    video = client.post("/api/ads/media", headers={**admin, "Content-Type": "video/mp4"}, content=b"\x00" * 32)
+    assert video.status_code == 201
+    assert video.json()["type"] == "video"
+
+
+def test_ad_media_upload_rules(client: TestClient) -> None:
+    """Only admins can upload; SVG, empty and oversized files are refused."""
+    file = {"Content-Type": "image/png"}
+    assert client.post("/api/ads/media", headers=file, content=b"x").status_code == 401
+    user = auth_headers(client, "kyla@genarchives.test")
+    assert client.post("/api/ads/media", headers={**user, **file}, content=b"x").status_code == 403
+
+    admin = auth_headers(client, "admin@genarchives.test")
+    svg = client.post("/api/ads/media", headers={**admin, "Content-Type": "image/svg+xml"}, content=b"<svg/>")
+    assert svg.status_code == 400
+    assert client.post("/api/ads/media", headers={**admin, **file}, content=b"").status_code == 400
+    big = client.post("/api/ads/media", headers={**admin, **file}, content=b"\x00" * (10 * 1024 * 1024 + 1))
+    assert big.status_code == 413

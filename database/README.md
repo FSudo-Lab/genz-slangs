@@ -9,7 +9,8 @@ Run these files in the Supabase SQL editor, in order. Each file is safe to run a
 5. `migrations/005_ads.sql`
 6. `migrations/006_demo_admin.sql`
 7. `migrations/007_seed_dictionary.sql`
-8. `migrations/010_slang_views.sql`
+8. `migrations/009_ad_media_bucket.sql`
+9. `migrations/010_slang_views.sql`
 
 Passwords stay in Supabase Auth. This schema does not store them. `006_demo_admin.sql` creates the local demo admin (`admin@genarchives.test`, password `demo1234`, username `archivist`). Signup still cannot create an admin.
 

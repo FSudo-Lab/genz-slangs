@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import BusyLabel from "@/components/BusyLabel";
 import { PasswordChecklist, PasswordField } from "@/components/PasswordField";
 import { PasswordFormSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
@@ -136,8 +137,8 @@ export default function ResetPasswordPage() {
                 error={errs.confirm}
               />
               <div className="form-actions">
-                <button className="btn btn-ink" type="submit" disabled={pending}>
-                  {pending ? "Saving…" : "Reset password"}
+                <button className="btn btn-ink" type="submit" disabled={pending} aria-busy={pending}>
+                  <BusyLabel busy={pending} text="Saving…">Reset password</BusyLabel>
                 </button>
                 <Link href="/login" className="btn btn-ghost">Cancel</Link>
               </div>

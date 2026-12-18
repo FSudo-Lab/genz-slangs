@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AdsManagerSkeleton } from "@/components/Skeletons";
-import { useStore } from "@/lib/store";
+import { AD_DRAFT_MESSAGE, useStore } from "@/lib/store";
 import type { Ad, AdCreative, AdMedia } from "@/lib/types";
-import { saveAdMedia, useAdMediaUrl } from "@/lib/adMedia";
+import AdMediaView from "@/components/AdMediaView";
+import { useAdMediaUrl } from "@/lib/adMedia";
+import { ApiError } from "@/lib/api";
 import { adRunStatus, adWindow, todayISO } from "@/lib/adSchedule";
 import { AD_ZONES, SIDE_SLOT, WIDE_SLOT, getZone, sizeLabel, slotSize } from "@/lib/adZones";
 import { toSafeUrl } from "@/lib/utils";
@@ -95,6 +97,9 @@ function formatFileSize(bytes: number): string {
 
 const PHONE_BEZEL = 8; // px, must match .iframe-stage--mobile in globals.css
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+// Same list as the API and the ad-media Storage bucket. No SVG: it can carry scripts.
+const UPLOAD_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm"];
+const UPLOAD_ACCEPT = UPLOAD_TYPES.join(",");
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const PAGES: { id: PageId; label: string; url: string }[] = [
@@ -131,7 +136,6 @@ interface PagePreviewProps {
   wordSlug: string;
   adPlacements: Record<string, string[]>;
   ads: Ad[];
-  reloadKey: number;
   viewport: "desktop" | "mobile";
   highlightSlots: boolean;
   selectedZoneKey: string | null;
@@ -140,7 +144,7 @@ interface PagePreviewProps {
 }
 
 function PagePreview({
-  page, wordSlug, adPlacements, ads, reloadKey,
+  page, wordSlug, adPlacements, ads,
   viewport, highlightSlots, selectedZoneKey,
   onRemove, onZoneClick,
 }: PagePreviewProps) {
@@ -162,8 +166,8 @@ function PagePreview({
     leaderboard: "/leaderboard?adPreview=1",
   };
 
-  const measure = useCallback(() => {
-    setTimeout(() => {
+  const measureNow = useCallback(() => {
+    {
       const iframe = iframeRef.current;
       const stage = stageRef.current;
       if (!iframe || !stage) return;
@@ -219,15 +223,46 @@ function PagePreview({
         }
         setPlacedRects(placed);
       } catch { /* cross-origin safety */ }
-    }, 900);
+    }
   }, [page, adPlacements, viewport]);
+  const measure = useCallback(() => { setTimeout(measureNow, 900); }, [measureNow]);
+
+  // Measure again whenever the preview page changes size: ads appear only after its data loads, and a single
+  // early measurement drew the slot boxes smaller than the slots. ResizeObserver, not a scroll listener.
+  const [frameLoads, setFrameLoads] = useState(0);
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    const win = iframe?.contentWindow as (Window & typeof globalThis) | null | undefined;
+    const doc = iframe?.contentDocument;
+    if (!win || !doc?.body || typeof win.ResizeObserver !== "function") return;
+    let frame = 0;
+    const observer = new win.ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measureNow);
+    });
+    observer.observe(doc.body);
+    doc.querySelectorAll("[data-ad-zone]").forEach((el) => observer.observe(el));
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [frameLoads, measureNow]);
 
   useEffect(() => {
     setOverlayZones([]);
     setPlacedRects([]);
   }, [page]);
 
-  useEffect(() => { setOverlayZones([]); }, [reloadKey]);
+  // Send the current draft straight into the preview page, which updates its slots in place.
+  // Reloading the whole preview made every edit flash "Loading preview…" and hide the other pictures,
+  // and it could show stale data because the save to the server finishes a few seconds later.
+  const postDraft = useCallback(() => {
+    iframeRef.current?.contentWindow?.postMessage({ type: AD_DRAFT_MESSAGE, ads, adPlacements }, window.location.origin);
+  }, [ads, adPlacements]);
+  useEffect(() => {
+    postDraft();
+    measure();
+  }, [postDraft, measure]);
   useEffect(() => { scaleRef.current = scale; }, [scale]);
 
   // Re-fit the preview when the window (or phone orientation) changes.
@@ -245,7 +280,7 @@ function PagePreview({
       style={{ height: iframeNaturalHeight * scale, width: iframeWidth * scale }}
     >
       <iframe
-        key={`${reloadKey}-${viewport}`}
+        key={viewport}
         ref={iframeRef}
         src={pageUrls[page]}
         title={`${page} preview`}
@@ -259,7 +294,7 @@ function PagePreview({
           border: "none",
           display: "block",
         }}
-        onLoad={measure}
+        onLoad={() => { postDraft(); measure(); setFrameLoads((n) => n + 1); }}
       />
 
       <div className="iframe-overlay" style={{ height: iframeNaturalHeight * scale }}>
@@ -329,10 +364,7 @@ function AdThumb({ ad }: { ad: Ad }) {
 function MediaPreview({ media }: { media: AdMedia }) {
   const url = useAdMediaUrl(media);
   if (!url) return <div className="am-media-missing">Loading creative…</div>;
-  return media.type === "video"
-    ? <video src={url} className="am-media-preview-img" muted controls />
-    // eslint-disable-next-line @next/next/no-img-element
-    : <img src={url} alt="" className="am-media-preview-img" />;
+  return <AdMediaView key={url} type={media.type} src={url} className="am-media-preview-img" controls />;
 }
 
 function RunChip({ ad }: { ad: Ad }) {
@@ -348,7 +380,7 @@ export default function AdminAdsPage() {
   const router = useRouter();
   const {
     ready, currentUser, approved, ads, publishedAds, adPlacements, publishedPlacements,
-    createAd, updateAd, toggleAd, deleteAd, placeAd, removeAdFromZone,
+    createAd, updateAd, toggleAd, deleteAd, uploadAdMedia, placeAd, removeAdFromZone,
     publishPlacements,
     pushToast: storePushToast,
   } = useStore();
@@ -357,12 +389,14 @@ export default function AdminAdsPage() {
   const [newName, setNewName] = useState("");
   const [dangerId, setDangerId] = useState<string | null>(null);
   const [dangerZone, setDangerZone] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [uploadModal, setUploadModal] = useState<{
     adId: string; creativeId: string; file: File; previewUrl: string; mediaType: "image" | "video";
   } | null>(null);
   const [uploading, setUploading] = useState(false);
+  // Buttons that wait for the server show a spinner and can't be pressed twice.
+  const [publishing, setPublishing] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [publishIssues, setPublishIssues] = useState<PublishIssue[] | null>(null);
   const [hasUnsaved, setHasUnsaved] = useState(false);
 
@@ -379,7 +413,6 @@ export default function AdminAdsPage() {
     if (window.matchMedia("(max-width: 760px)").matches) setViewport("mobile");
   }, []);
 
-  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   // Pictures live on the ad; always read the latest ad from the store so quick edits don't overwrite each other.
   const adsRef = useRef(ads);
@@ -399,14 +432,13 @@ export default function AdminAdsPage() {
   };
   const removeCreative = (ad: Ad, creativeId: string) => {
     updateAd(ad.id, { creatives: (ad.creatives ?? []).filter((c) => c.id !== creativeId) });
-    reload();
   };
 
   const handleFileChange = useCallback((adId: string, creativeId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!/^(image|video)\//.test(file.type)) { storePushToast("Choose an image, GIF or video file.", "error"); return; }
+    if (!UPLOAD_TYPES.includes(file.type)) { storePushToast("Choose a PNG, JPG, GIF, WebP, MP4 or WebM file.", "error"); return; }
     if (file.size > MAX_UPLOAD_BYTES) { storePushToast("File too large. Max 10 MB.", "error"); return; }
     const mediaType: "image" | "video" = file.type.startsWith("video/") ? "video" : "image";
     setUploadModal({ adId, creativeId, file, previewUrl: URL.createObjectURL(file), mediaType });
@@ -423,17 +455,16 @@ export default function AdminAdsPage() {
     if (!uploadModal) return;
     setUploading(true);
     try {
-      const key = await saveAdMedia(uploadModal.file);
-      patchCreative(uploadModal.adId, uploadModal.creativeId, { media: { type: uploadModal.mediaType, key, name: uploadModal.file.name } });
-      reload();
-      storePushToast("Creative saved to the ad.");
+      const media = await uploadAdMedia(uploadModal.file);
+      patchCreative(uploadModal.adId, uploadModal.creativeId, { media });
+      storePushToast("Creative uploaded and saved to the ad.");
       closeUpload();
-    } catch {
-      storePushToast("Couldn't save the file in this browser. Try a smaller file.", "error");
+    } catch (error) {
+      storePushToast(error instanceof ApiError ? error.message : "Couldn't upload the file. Check your connection and try again.", "error");
     } finally {
       setUploading(false);
     }
-  }, [uploadModal, patchCreative, reload, storePushToast, closeUpload]);
+  }, [uploadModal, uploadAdMedia, patchCreative, storePushToast, closeUpload]);
 
   useEffect(() => {
     // Logged out (e.g. just logged out from this page): go home. Signed in but not an admin: the /admin gate explains.
@@ -460,16 +491,20 @@ export default function AdminAdsPage() {
   };
 
   const doPublish = () => {
-    void publishPlacements().then((ok) => {
-      if (!ok) return;
-    reload();
-    setPublishIssues(null);
-    pushToast("Changes published!");
-    });
+    if (publishing) return;
+    setPublishing(true);
+    void publishPlacements()
+      .then((ok) => {
+        if (!ok) return;
+        setPublishIssues(null);
+        pushToast("Changes published!");
+      })
+      .finally(() => setPublishing(false));
   };
 
   // Check the draft first: errors block, warnings ask for a second look.
   const handleSave = () => {
+    if (publishing) return;
     if (!hasUnsaved) { pushToast("Nothing to publish. The live site already matches your draft."); return; }
     const issues = validateForPublish(ads, adPlacements);
     if (issues.length === 0) doPublish();
@@ -482,16 +517,19 @@ export default function AdminAdsPage() {
   };
 
   const handleCreate = () => {
-    if (!newName.trim()) return;
+    if (!newName.trim() || creating) return;
+    setCreating(true);
     // Ads have no size of their own any more: each slot decides it.
-    void createAd(newName, "leaderboard").then((id) => {
-      if (!id) return;
-      setNewName("");
-      setShowCreator(false);
-      setSelectedZoneKey(null);
-      setSelectedAdId(id);
-      setMobileTab("inspector");
-    });
+    void createAd(newName, "leaderboard")
+      .then((id) => {
+        if (!id) return;
+        setNewName("");
+        setShowCreator(false);
+        setSelectedZoneKey(null);
+        setSelectedAdId(id);
+        setMobileTab("inspector");
+      })
+      .finally(() => setCreating(false));
   };
 
   const openAdEditor = (id: string) => {
@@ -503,7 +541,6 @@ export default function AdminAdsPage() {
     const zone = getZone(zoneKey);
     if (zone?.risk === "danger") { setDangerId(adId); setDangerZone(zoneKey); return; }
     placeAd(zoneKey, adId);
-    reload();
     if (zone?.risk === "caution") pushToast(`Heads up: "${zone.label}" is near important content.`);
   };
 
@@ -517,14 +554,12 @@ export default function AdminAdsPage() {
       return;
     }
     removeAdFromZone(zoneKey);
-    reload();
     if (selectedZoneKey === zoneKey) setSelectedZoneKey(null);
   };
 
   const confirmDanger = () => {
     if (dangerId && dangerZone) {
       placeAd(dangerZone, dangerId);
-      reload();
       setSelectedAdId(null);
       setSelectedZoneKey(dangerZone);
     }
@@ -543,7 +578,6 @@ export default function AdminAdsPage() {
   const applySample = (adId: string, creativeId: string, key: keyof typeof SAMPLE_CREATIVES) => {
     const s = SAMPLE_CREATIVES[key];
     patchCreative(adId, creativeId, { media: { type: "image", url: s.url, name: s.name } });
-    reload();
     pushToast(`Applied "${s.name}" sample creative.`);
   };
 
@@ -589,8 +623,8 @@ export default function AdminAdsPage() {
               Unsaved changes
             </span>
           )}
-          <button className="am-publish-btn" onClick={handleSave}>
-            <IconCheck /> Publish Changes
+          <button className="am-publish-btn" onClick={handleSave} disabled={publishing} aria-busy={publishing}>
+            {publishing ? <><span className="btn-spinner" aria-hidden="true" /> Publishing…</> : <><IconCheck /> Publish Changes</>}
           </button>
         </div>
       </div>
@@ -647,8 +681,8 @@ export default function AdminAdsPage() {
                   onKeyDown={(e) => e.key === "Enter" && handleCreate()}
                   autoFocus
                 />
-                <button className="btn btn-primary btn-sm" onClick={handleCreate} disabled={!newName.trim()}>
-                  + Add to Library
+                <button className="btn btn-primary btn-sm" onClick={handleCreate} disabled={!newName.trim() || creating} aria-busy={creating}>
+                  {creating ? <><span className="btn-spinner" aria-hidden="true" /> Adding…</> : "+ Add to Library"}
                 </button>
               </div>
             )}
@@ -701,8 +735,9 @@ export default function AdminAdsPage() {
                     <div className="am-lib-actions">
                       <button className="am-btn-icon" title="Edit" onClick={() => openAdEditor(ad.id)}><IconEdit /></button>
                       <button
-                        className={`am-btn-icon${!ad.active ? " am-btn-icon--muted" : ""}`}
+                        className={`am-btn-icon${!ad.active ? " am-btn-icon--resume" : ""}`}
                         title={ad.active ? "Pause" : "Activate"}
+                        aria-label={ad.active ? `Pause ${ad.name}` : `Activate ${ad.name}`}
                         onClick={() => toggleAd(ad.id)}
                       >
                         {ad.active ? <IconPause /> : <IconPlay />}
@@ -710,7 +745,7 @@ export default function AdminAdsPage() {
                       <button
                         className="am-btn-icon am-btn-icon--danger"
                         title="Delete"
-                        onClick={() => { deleteAd(ad.id); if (selectedAdId === ad.id) setSelectedAdId(null); reload(); }}
+                        onClick={() => { deleteAd(ad.id); if (selectedAdId === ad.id) setSelectedAdId(null); }}
                       ><IconTrash /></button>
                     </div>
                   </li>
@@ -773,7 +808,6 @@ export default function AdminAdsPage() {
               wordSlug={wordSlug}
               adPlacements={adPlacements}
               ads={ads}
-              reloadKey={reloadKey}
               viewport={viewport}
               highlightSlots={highlightSlots}
               selectedZoneKey={selectedZoneKey}
@@ -840,17 +874,21 @@ export default function AdminAdsPage() {
                           {c.media ? (
                             <>
                               <div className="am-media-preview-wrap"><MediaPreview media={c.media} /></div>
-                              {c.media.name && <p className="am-url-hint">{c.media.name} · saved in this browser</p>}
+                              {!c.media.url ? (
+                                <p className="am-url-hint">{c.media.name ?? "File"} · only saved in this browser. Upload it again so visitors can see it.</p>
+                              ) : (
+                                c.media.name && <p className="am-url-hint">{c.media.name} · uploaded</p>
+                              )}
                               <label className="am-upload-label am-upload-label--sm">
                                 Replace file
-                                <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => handleFileChange(editAd.id, c.id, e)} />
+                                <input type="file" accept={UPLOAD_ACCEPT} style={{ display: "none" }} onChange={(e) => handleFileChange(editAd.id, c.id, e)} />
                               </label>
                             </>
                           ) : (
                             <label className="am-upload-label">
                               Upload image, GIF or video
-                              <div className="am-upload-sub">PNG, JPG, GIF, SVG, MP4, WebM · max 10 MB · best at {sizeLabel(WIDE_SLOT)} or {sizeLabel(SIDE_SLOT)} px</div>
-                              <input type="file" accept="image/*,video/*" style={{ display: "none" }} onChange={(e) => handleFileChange(editAd.id, c.id, e)} />
+                              <div className="am-upload-sub">PNG, JPG, GIF, WebP, MP4, WebM · max 10 MB · best at {sizeLabel(WIDE_SLOT)} or {sizeLabel(SIDE_SLOT)} px</div>
+                              <input type="file" accept={UPLOAD_ACCEPT} style={{ display: "none" }} onChange={(e) => handleFileChange(editAd.id, c.id, e)} />
                             </label>
                           )}
                           <div className="am-sample-grid" style={{ marginTop: 8 }}>
@@ -964,7 +1002,7 @@ export default function AdminAdsPage() {
                                 className="am-btn-icon"
                                 title="Remove from this slot"
                                 aria-label={`Remove from ${z.label}`}
-                                onClick={() => { removeAdFromZone(zk, editAd.id); reload(); }}
+                                onClick={() => { removeAdFromZone(zk, editAd.id); }}
                               ><IconX /></button>
                             </li>
                           );
@@ -998,7 +1036,7 @@ export default function AdminAdsPage() {
 
                   <button
                     className="am-remove-btn"
-                    onClick={() => { deleteAd(editAd.id); setSelectedAdId(null); reload(); }}
+                    onClick={() => { deleteAd(editAd.id); setSelectedAdId(null); }}
                   >
                     Delete this ad
                   </button>
@@ -1034,7 +1072,7 @@ export default function AdminAdsPage() {
                               className="am-btn-icon am-btn-icon--danger"
                               title="Remove from slot"
                               aria-label={`Remove ${ad.name} from slot`}
-                              onClick={() => { removeAdFromZone(selZone.key, ad.id); reload(); }}
+                              onClick={() => { removeAdFromZone(selZone.key, ad.id); }}
                             ><IconX /></button>
                           </li>
                         ))}
@@ -1110,7 +1148,7 @@ export default function AdminAdsPage() {
                   )}
                   <div className="am-tip-card">
                     <div className="am-tip-title">Studio tip</div>
-                    Slots are fixed on each page and show “Put Your Ad Here” until an ad fills them. Put two or more ads in one slot and each page refresh shows a different one.
+                    Slots are fixed on each page and show “Put Your Ad Here” until an ad fills them. Put two or more ads in one slot and they take turns, a new one every 10 seconds.
                   </div>
                 </div>
               </>
@@ -1126,7 +1164,7 @@ export default function AdminAdsPage() {
         const errors = publishIssues.filter((i) => i.level === "error");
         const warnings = publishIssues.filter((i) => i.level === "warning");
         return createPortal(
-          <div className="am-modal-bg" onClick={() => setPublishIssues(null)}>
+          <div className="am-modal-bg" onClick={() => { if (!publishing) setPublishIssues(null); }}>
             <div className="am-modal am-publish-modal" role="dialog" aria-modal="true" aria-labelledby="am-pub-title" onClick={(e) => e.stopPropagation()}>
               <h2 id="am-pub-title">{errors.length ? "Fix these before publishing" : "Publish with warnings?"}</h2>
               <p>
@@ -1144,8 +1182,12 @@ export default function AdminAdsPage() {
                 ))}
               </ul>
               <div className="am-modal-actions">
-                {errors.length === 0 && <button className="btn btn-primary" onClick={doPublish}>Publish anyway</button>}
-                <button className="btn btn-line" onClick={() => setPublishIssues(null)}>{errors.length ? "Close" : "Go back"}</button>
+                {errors.length === 0 && (
+                  <button className="btn btn-primary" onClick={doPublish} disabled={publishing} aria-busy={publishing}>
+                    {publishing ? <><span className="btn-spinner" aria-hidden="true" /> Publishing…</> : "Publish anyway"}
+                  </button>
+                )}
+                <button className="btn btn-line" onClick={() => setPublishIssues(null)} disabled={publishing}>{errors.length ? "Close" : "Go back"}</button>
               </div>
             </div>
           </div>,
@@ -1181,7 +1223,7 @@ export default function AdminAdsPage() {
             </div>
             <p className="am-upload-meta">{uploadModal.file.name} · {formatFileSize(uploadModal.file.size)}</p>
             <div className="am-modal-actions">
-              <button className="btn btn-primary btn-sm" onClick={confirmUpload} disabled={uploading}>{uploading ? "Saving…" : "Save to ad"}</button>
+              <button className="btn btn-primary btn-sm" onClick={confirmUpload} disabled={uploading}>{uploading ? <><span className="btn-spinner" aria-hidden="true" /> Uploading…</> : "Save to ad"}</button>
               <button className="btn btn-line btn-sm" onClick={closeUpload} disabled={uploading}>Cancel</button>
             </div>
           </div>
@@ -1194,7 +1236,9 @@ export default function AdminAdsPage() {
         {hasUnsaved && (
           <span className="am-unsaved-pill"><span className="am-unsaved-dot" />Unsaved</span>
         )}
-        <button className="am-publish-btn" onClick={handleSave}><IconCheck /> Publish Changes</button>
+        <button className="am-publish-btn" onClick={handleSave} disabled={publishing} aria-busy={publishing}>
+          {publishing ? <><span className="btn-spinner" aria-hidden="true" /> Publishing…</> : <><IconCheck /> Publish Changes</>}
+        </button>
       </div>
 
       {toast && <div className="am-toast">{toast}</div>}

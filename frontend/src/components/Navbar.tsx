@@ -2,6 +2,7 @@
 
 import Logo from "@/components/Logo";
 import NotificationBell from "@/components/NotificationBell";
+import { Sk } from "@/components/Skeletons";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -11,7 +12,7 @@ import { useStore } from "@/lib/store";
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentUser, logout: storeLogout, pending } = useStore();
+  const { ready, currentUser, logout: storeLogout, pending } = useStore();
   // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
   const confirmLogout = () => {
     setLogoutConfirm(false);
@@ -106,7 +107,13 @@ export default function Navbar() {
           </nav>
 
           <div className="nav-actions">
-            {currentUser ? (
+            {!ready ? (
+              // Still checking the saved login: a placeholder instead of a "Log in" button that flips a moment later.
+              <span className="sk-row" aria-hidden="true">
+                <Sk w={132} h={44} />
+                <Sk w={132} h={44} />
+              </span>
+            ) : currentUser ? (
               <>
                 <div className="user-menu" ref={userMenuRef}>
                   <button
@@ -228,7 +235,7 @@ export default function Navbar() {
             </Link>
           ))}
           <div className="sheet-actions">
-            {currentUser ? (
+            {!ready ? null : currentUser ? (
               <>
                 <Link href="/submit" className="btn btn-primary btn-sm">+ Add Slang</Link>
                 <Link href="/account/password" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>
