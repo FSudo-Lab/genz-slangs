@@ -11,7 +11,7 @@ def test_ad_lifecycle_validation_and_publish(client: TestClient) -> None:
     ad_id = ad["id"]
 
     # Place ad without creatives -> publish blocked with error
-    client.put("/api/ads/placements/home:hero", headers=admin_headers, json={"adId": ad_id})
+    client.put("/api/ads/placements/archive:above-grid", headers=admin_headers, json={"adId": ad_id})
     blocked = client.post("/api/ads/publish", headers=admin_headers).json()
     assert blocked["published"] is False
     assert any(issue["level"] == "error" for issue in blocked["issues"])
@@ -34,7 +34,7 @@ def test_ad_lifecycle_validation_and_publish(client: TestClient) -> None:
     assert ok["published"] is True
 
     # Public zone now serves the live ad
-    live = client.get("/api/ads/zones/home:hero").json()
+    live = client.get("/api/ads/zones/archive:above-grid").json()
     assert len(live) == 1
     assert live[0]["id"] == ad_id
 
@@ -72,3 +72,15 @@ def test_ad_media_upload_rules(client: TestClient) -> None:
     assert client.post("/api/ads/media", headers={**admin, **file}, content=b"").status_code == 400
     big = client.post("/api/ads/media", headers={**admin, **file}, content=b"\x00" * (10 * 1024 * 1024 + 1))
     assert big.status_code == 413
+
+
+def test_removed_slots_cannot_be_used(client: TestClient) -> None:
+    """GA-36: Home Below Hero, Word Below Related Words and Top 10 Below Rankings were removed."""
+    admin_headers = auth_headers(client, "admin@genarchives.test")
+    ad_id = client.post("/api/ads", headers=admin_headers, json={"name": "Old slot", "size": "leaderboard"}).json()["id"]
+
+    for zone in ("home:hero-bottom", "word:below-related", "leaderboard:below-list"):
+        res = client.put(f"/api/ads/placements/{zone}", headers=admin_headers, json={"adId": ad_id})
+        assert res.status_code == 400
+
+    assert client.put("/api/ads/placements/word:below-details", headers=admin_headers, json={"adId": ad_id}).status_code == 200

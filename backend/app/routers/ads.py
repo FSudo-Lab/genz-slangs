@@ -45,6 +45,19 @@ def _one_write_at_a_time(func: _F) -> _F:
     return wrapper  # type: ignore[return-value]
 
 
+# The slots that exist on the site. Keep in step with AD_ZONES in frontend/src/lib/adZones.ts and the
+# ad_placements_zone_check constraint (database/migrations/011_remove_ad_slots.sql).
+AD_ZONES = frozenset(
+    {
+        "archive:above-grid",
+        "archive:below-grid",
+        "archive:sidebar",
+        "leaderboard:above-podium",
+        "word:below-hero",
+        "word:below-details",
+    }
+)
+
 AD_MEDIA_BUCKET = "ad-media"
 MAX_AD_MEDIA_BYTES = 10 * 1024 * 1024
 # Content type -> file extension. SVG is left out on purpose: it can carry scripts.
@@ -237,6 +250,8 @@ def place_ad(
     repo: DataRepository = Depends(get_repo),
 ) -> dict[str, list[str]]:
     """Assign an existing draft ad to a placement zone."""
+    if zone not in AD_ZONES:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This ad slot does not exist.")
     state = repo.get_ads_state()
     if not any(a.id == payload.ad_id for a in state.ads):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ad not found.")
@@ -288,6 +303,6 @@ def publish_ads(
 
     saved = repo.save_ads_state(
         published_ads=[a.model_copy(deep=True) for a in state.ads],
-        published_placements={k: list(v) for k, v in state.ad_placements.items()},
+        published_placements={k: list(v) for k, v in state.ad_placements.items() if k in AD_ZONES},
     )
     return PublishAdsResponse(published=True, issues=issues, state=saved)

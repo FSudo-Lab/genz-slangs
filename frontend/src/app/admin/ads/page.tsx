@@ -103,7 +103,6 @@ const UPLOAD_ACCEPT = UPLOAD_TYPES.join(",");
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const PAGES: { id: PageId; label: string; url: string }[] = [
-  { id: "home",        label: "Home",    url: "genzarchives.ph/" },
   { id: "archive",     label: "Archive", url: "genzarchives.ph/archive" },
   { id: "word",        label: "Word",    url: "genzarchives.ph/word/…" },
   { id: "leaderboard", label: "Top 10",  url: "genzarchives.ph/leaderboard" },
@@ -160,7 +159,6 @@ function PagePreview({
   const iframeWidth = viewport === "mobile" ? 375 : 1280;
 
   const pageUrls: Record<PageId, string> = {
-    home: "/?adPreview=1",
     archive: "/archive?adPreview=1",
     word: wordSlug ? `/word/${wordSlug}?adPreview=1` : "/archive?adPreview=1",
     leaderboard: "/leaderboard?adPreview=1",
@@ -385,7 +383,7 @@ export default function AdminAdsPage() {
     pushToast: storePushToast,
   } = useStore();
 
-  const [page, setPage] = useState<PageId>("home");
+  const [page, setPage] = useState<PageId>("archive");
   const [newName, setNewName] = useState("");
   const [dangerId, setDangerId] = useState<string | null>(null);
   const [dangerZone, setDangerZone] = useState<string | null>(null);
