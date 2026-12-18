@@ -1,5 +1,6 @@
 """Supabase-backed repository for profiles, slangs, notifications, and ads."""
 
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 from fastapi import HTTPException, status
 from app.core.supabase_api import SupabaseApi, SupabaseError
@@ -79,9 +80,14 @@ class SupabaseRepository:
         return existing.model_copy(update={"email": user.email or existing.email})
 
     def list_slangs(self) -> list[Slang]:
-        categories = self._category_names()
-        related = self._related_map()
-        rows = self.api.rest("GET", "slangs", params={"select": "*", "order": "created_at.desc"}) or []
+        # The three reads don't depend on each other, so run them at the same time.
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            categories_job = pool.submit(self._category_names)
+            related_job = pool.submit(self._related_map)
+            rows_job = pool.submit(self.api.rest, "GET", "slangs", params={"select": "*", "order": "created_at.desc"})
+            categories = categories_job.result()
+            related = related_job.result()
+            rows = rows_job.result() or []
         return [self._slang(row, categories, related.get(row["id"], [])) for row in rows]
 
     def get_slang_by_id(self, slang_id: str) -> Slang | None:
