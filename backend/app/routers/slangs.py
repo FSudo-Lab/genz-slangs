@@ -1,8 +1,12 @@
 """Public archive, user submission, and admin review queue endpoints."""
 
+import hashlib
+import hmac
+import re
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from app.dependencies import get_current_user, get_repo, require_admin
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from app.core.config import Settings, get_settings
+from app.dependencies import get_current_user, get_optional_user, get_repo, require_admin
 from app.repositories import DataRepository
 from app.schemas import RejectRequest, Slang, SubmitInput, UserInDB, ViewResponse
 from app.core.utils import slugify
@@ -85,14 +89,43 @@ def edit_and_resubmit(
     return resubmit_slang(repo, current_user, slang_id, payload)
 
 
+# GA-33 view counting: a signed-in user counts once per word, ever. A guest counts once per
+# word per browser every 24 hours (guests can't be identified for sure, so they get a window).
+GUEST_VIEW_WINDOW_SECONDS = 24 * 60 * 60
+VISITOR_HEADER = "x-visitor-id"
+_VISITOR_ID = re.compile(r"^[A-Za-z0-9-]{16,64}$")
+
+
+def viewer_key(request: Request, user: UserInDB | None, secret: str) -> tuple[str, int | None]:
+    """Who is viewing, and how long until they may count again (None = never)."""
+    if user:
+        return f"user:{user.id}", None
+    visitor = request.headers.get(VISITOR_HEADER, "")
+    if _VISITOR_ID.fullmatch(visitor):
+        raw = f"visitor:{visitor}"
+    else:
+        # No browser id: fall back to address + browser. Only a hash is stored, never the IP.
+        host = request.client.host if request.client else ""
+        raw = f"ip:{host}|{request.headers.get('user-agent', '')[:200]}"
+    digest = hmac.new(secret.encode(), raw.encode(), hashlib.sha256).hexdigest()[:40]
+    return f"guest:{digest}", GUEST_VIEW_WINDOW_SECONDS
+
+
 @router.post("/api/slangs/{slang_id}/view", response_model=ViewResponse)
-def record_slang_view(slang_id: str, repo: DataRepository = Depends(get_repo)) -> ViewResponse:
-    """Increment the view counter for an approved slang entry."""
+def record_slang_view(
+    slang_id: str,
+    request: Request,
+    user: UserInDB | None = Depends(get_optional_user),
+    repo: DataRepository = Depends(get_repo),
+    settings: Settings = Depends(get_settings),
+) -> ViewResponse:
+    """Count a view of an approved word, unless this viewer's view was already counted."""
     target = repo.get_slang_by_id(slang_id)
     if not target or target.status != "approved":
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approved word not found.")
-    updated = repo.update_slang(target.model_copy(update={"views": target.views + 1}))
-    return ViewResponse(id=updated.id, views=updated.views, counted=True)
+    key, window = viewer_key(request, user, settings.auth_secret)
+    views, counted = repo.record_view(target.id, key, window)
+    return ViewResponse(id=target.id, views=views, counted=counted)
 
 
 @router.get("/api/admin/slangs/pending", response_model=list[Slang])

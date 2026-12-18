@@ -428,3 +428,44 @@ Add a section here after finishing each ticket, using the same headings. Link th
 ### Pending
 
 - Physical-device checks were not run.
+
+## GA-33 — Implement View Count
+
+- Priority: Medium. Type: Security / Backend Integration. Role: All Roles. Page: Archive — Word Details / Top 10.
+- Ticket branch: `feature/GA-33-Implement-viewcount`. Base: `development` at `922682f`.
+- Evidence: `POST /api/slangs/{id}/view` added 1 on every call. The only limit was the browser's `sessionStorage`, so opening a word in a new tab, clearing the session or calling the API directly counted again. Nothing was recorded, so a word's count could not be checked.
+
+### Implementation
+
+- **Table:** `database/migrations/010_slang_views.sql` adds `slang_views` (word, viewer key, time). Deleting a word deletes its views. Row level security is on with no policies, so only the API can read or write it.
+- **Rules:**
+  - A signed-in user counts **once per word, ever**. The viewer key is `user:<profile id>`.
+  - A guest counts **once per word per browser every 24 hours**. Guests can't be identified for sure, so they get a time window. The browser sends a random id (`X-Visitor-Id`, kept in `localStorage`). Without a valid id, the API falls back to the address and browser. The key is an HMAC hash (`guest:<hash>`), so no raw IP or id is stored.
+- **One database call per view:** the API calls the Postgres function `record_slang_view`. It checks for a view inside the window, records the new view and adds 1 to `slangs.views` in one transaction. A lock on the word and viewer makes two requests at the same moment count once. The function can only be run with the service key.
+- **Count matches the table:** the migration resets every word's `views` to its number of rows in `slang_views`, so the old demo counts (80.8K in total) go to 0 and counting starts fresh. After that, the function is the only thing that changes `views`. `update_slang` no longer writes `views`, so an edit or review can't undo a view counted at the same time.
+- **Top 10:** no change needed. "Most viewed" already sums `views` of approved words, so it now uses the corrected counts.
+- **Local JSON mode** (no Supabase) follows the same rules with a `slangViews` list. Its demo counts are not reset.
+- **Frontend:** `recordView` sends the browser id. It still skips asking again in the same session, now per word and per viewer, so viewing a word as a guest and then after logging in asks again.
+
+### Files changed
+
+- `database/migrations/010_slang_views.sql` (new) adds the table and function and resets the counts. (`009` is used by GA-34.)
+- `database/README.md` lists the new migration.
+- `backend/app/routers/slangs.py` counts views per viewer (`viewer_key`, 24-hour guest window).
+- `backend/app/repositories/base.py`, `supabase_store.py` and `local_store.py` add `record_view()`. `supabase_store.py` no longer writes `views` on update.
+- `backend/tests/test_views.py` (new) adds 7 tests.
+- `frontend/src/lib/store.tsx` sends the browser id and dedupes per viewer. `frontend/src/app/word/[slug]/page.tsx` updates a comment.
+- `AGENTS.md` updates the view rule.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `python -m pytest -q`: 22 passed (7 new). The tests cover: a user counted once even after a year, four different viewers each counted, a guest counted again only after 24 hours, a guest without an id still limited, the shown count equal to the recorded views, and 404 for a word that isn't approved.
+- `npx tsc --noEmit` passed.
+
+### Pending
+
+- Run `010_slang_views.sql` in the Supabase SQL Editor. Until then, viewing a word returns an error on Supabase (the function doesn't exist) and nothing is counted.
+- A guest can still count again by clearing browser data, using a private window or sending a different id. Logged-in counts can't be inflated this way.
+- Each view also updates the word's `updated_at` (existing trigger). Nothing sorts by it today.
+- Physical-device checks were not run.

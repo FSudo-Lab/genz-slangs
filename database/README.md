@@ -9,7 +9,10 @@ Run these files in the Supabase SQL editor, in order. Each file is safe to run a
 5. `migrations/005_ads.sql`
 6. `migrations/006_demo_admin.sql`
 7. `migrations/007_seed_dictionary.sql`
+8. `migrations/010_slang_views.sql`
 
 Passwords stay in Supabase Auth. This schema does not store them. `006_demo_admin.sql` creates the local demo admin (`admin@genarchives.test`, password `demo1234`, username `archivist`). Signup still cannot create an admin.
 
 `007_seed_dictionary.sql` inserts the demo words. It matches each word to an existing username, and it skips a word that is already stored. The other demo accounts (`kyla.exe` and the rest, password `demo1234`) are created by the API seed, not by this file.
+
+`010_slang_views.sql` adds the `slang_views` table and the `record_slang_view` function the API uses to count views. It sets every word's `views` to its recorded views, so the old demo counts go to 0. If `007_seed_dictionary.sql` is run again later, run `010` again too, so the seeded words don't bring back their demo counts.

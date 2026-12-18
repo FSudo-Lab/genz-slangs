@@ -20,10 +20,26 @@ import type { Ad, AdSize, AppNotification, LeaderRow, Result, Slang, SubmitInput
 
 /**
  * Pages talk only to useStore(). The data itself is read from and saved to the API.
- * The browser keeps the login token, and which words were already counted this session.
+ * The browser keeps the login token, a random browser id for guest view counting,
+ * and which words it already asked the API to count this session.
  */
 
 const VIEWED_KEY = "gen-archives:viewed";
+const VISITOR_KEY = "gen-archives:visitor";
+
+/** A random id for this browser, so the API can tell guests apart when counting views (GA-33). */
+function visitorId(): string | null {
+  try {
+    let id = localStorage.getItem(VISITOR_KEY);
+    if (!id || !/^[A-Za-z0-9-]{16,64}$/.test(id)) {
+      id = crypto.randomUUID();
+      localStorage.setItem(VISITOR_KEY, id);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
 const LEGACY_STORAGE_KEY = "gen-archives:v3";
 
 interface Toast {
@@ -539,15 +555,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [pushToast, refresh],
   );
 
+  // The API decides what counts (GA-33): a signed-in user once per word, a guest once per word
+  // every 24 hours. This only skips asking again for the same word and viewer in one session.
+  const viewerId = state.currentUser?.id ?? "guest";
   const recordView = useCallback((id: string) => {
+    const seenKey = `${viewerId}:${id}`;
     try {
       const seen: string[] = JSON.parse(sessionStorage.getItem(VIEWED_KEY) ?? "[]");
-      if (seen.includes(id)) return;
-      sessionStorage.setItem(VIEWED_KEY, JSON.stringify([...seen, id]));
+      if (seen.includes(seenKey)) return;
+      sessionStorage.setItem(VIEWED_KEY, JSON.stringify([...seen, seenKey]));
     } catch {
       return;
     }
-    void api<{ views: number }>(`/api/slangs/${id}/view`, { method: "POST" })
+    const visitor = visitorId();
+    void api<{ views: number }>(`/api/slangs/${id}/view`, {
+      method: "POST",
+      headers: visitor ? { "X-Visitor-Id": visitor } : undefined,
+    })
       .then((body) => {
         setState((current) => ({
           ...current,
@@ -555,7 +579,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }));
       })
       .catch(() => undefined);
-  }, []);
+  }, [viewerId]);
 
   const resetDemo = useCallback(() => {
     void (async () => {

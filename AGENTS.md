@@ -26,7 +26,7 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 ## Leaderboards (Top 10, admins excluded)
 - **Most viewed:** sum of `views` across the user's APPROVED slang.
 - **Most published:** count of the user's APPROVED slang.
-- Views: +1 per word per browser session (guests included).
+- Views (GA-33, counted by the API in the `slang_views` table): a logged-in user counts once per word, ever. A guest counts once per word per browser every 24 hours. A word's `views` always equals its rows in `slang_views`.
 
 ## Stack
 - Frontend: Next.js (App Router) + TypeScript, plain CSS in `src/app/globals.css`. No UI library.
