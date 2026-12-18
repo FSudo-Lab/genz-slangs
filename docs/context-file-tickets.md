@@ -476,6 +476,38 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - Some home networks (for example, PLDT) cannot reach one of the Supabase project's two Cloudflare IP addresses, so some requests can still hang. That is outside the code.
 - Physical-device checks were not run.
 
+## GA-30 — Update Top 10 Label and Home Page Content
+
+- Priority: Medium. Type: UI Improvement. Role: Guest / Registered User. Page: Top 10 / Home.
+- Ticket branch: `task/GA-30-Update-top10-label-and-homepage-content`. Base: `development` at `9b1d0fa`.
+- Evidence: The Top 10 "Most submitted" tab only counts approved words, so the label was misleading. The Home tagline used a different font from the "Gen Archives" title, and the Home description needed to explain Gen Archives better.
+
+### Implementation
+
+- **Top 10:** already done in the first GA-30 branch (PR #38, merged): the tab reads **Most published**, the description explains that only published words count, and no "Most submitted" text remains. No further change was needed.
+- **Home tagline:** "keeping words alive." now uses the title's font (Inter, same weight and size, not italic). It keeps the vermilion accent color so it still stands out.
+- **Home description:** replaced with "Gen Archives explains the slang filling your feed, from Gen Z terms to Pinoy expressions, with plain meanings and real examples. Know a word? Add it."
+- Removed the Instrument Serif font. The tagline was its only user, so the site no longer downloads it. This matches the AGENTS.md font rule (Inter and IBM Plex Mono only).
+
+### Files changed
+
+- `frontend/src/app/globals.css` makes `.hero-title em` use the title font and removes the unused `--serif` token.
+- `frontend/src/app/layout.tsx` removes the Instrument Serif import.
+- `frontend/src/app/page.tsx` replaces the Home description.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser at 1280 × 800 and 375 × 812: the title and tagline both compute to Inter Variable, weight 600, normal style, same size. The new description shows in full, and there is no horizontal scroll at 375 px.
+- `/leaderboard` has no "Most submitted" text.
+- No database, API, or dependency changes.
+
+### Pending
+
+- The tagline is wider in Inter, so on desktop "keeping words alive." now wraps to two lines (three lines for the whole title). Confirm this is acceptable.
+- Physical-device checks were not run.
+
 ## GA-34 — Store Ad Media in Supabase
 
 - Type: New Feature. Role: Admin (uploads) / All visitors (see ads). Page: Admin Ads.
