@@ -508,6 +508,76 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - The tagline is wider in Inter, so on desktop "keeping words alive." now wraps to two lines (three lines for the whole title). Confirm this is acceptable.
 - Physical-device checks were not run.
 
+## GA-34 — Store Ad Media in Supabase
+
+- Type: New Feature. Role: Admin (uploads) / All visitors (see ads). Page: Admin Ads.
+- Ticket branch: `feature/GA-34-Store-Ad-Media-in-Supabase`. Base: `development` at `9b1d0fa`.
+- Evidence: Ad images, GIFs and videos uploaded on the Ads page were saved only in the uploading admin's browser (IndexedDB). Supabase kept the ad with the file name but no file or URL (`media_url` was empty), so guests, users, other admins and other devices saw an empty slot, and clearing browser data lost the file.
+
+### Implementation
+
+- **Storage bucket:** `database/migrations/009_ad_media_bucket.sql` creates the public `ad-media` bucket: 10 MB limit, PNG, JPG, GIF, WebP, MP4 and WebM only. SVG is left out because it can carry scripts. No Storage policies are added: browsers can only read through the public URL, and only the API (with the secret key) can write.
+- **API:** `POST /api/ads/media` (admins only) takes the raw file as the request body with its Content-Type and an optional `name` query. It checks type and size (400 / 413), uploads to `ad-media/<year>/<month>/<random>.<ext>`, and returns `{ type, url, name }`. Upload or network failures return 502 "Couldn't upload the file. Try again." In local JSON mode (no Supabase) it returns the file as a data URL so local development still works.
+- **Ads page:** "Upload" now sends the file through `useStore().uploadAdMedia()` and saves the returned public URL on the creative, so `media_url` is stored in Supabase and every visitor loads the same file. The file picker and checks accept the same six types, and the hint no longer lists SVG.
+- A creative without a URL (uploaded before this change) shows "only saved in this browser. Upload it again so visitors can see it."
+- **Loading state:** ad pictures and videos now show a spinner inside a slot-sized frame until the file has loaded, then fade in (opacity only). The new `AdMediaView` component is used by every ad slot (public pages and the Ads page live canvas) and by the picture preview in the Ads editor, so a slow download no longer looks like a broken or empty ad.
+- **Live preview updates in place:** every change on the Ads page (add or remove a picture, upload, place or remove an ad) used to reload the whole preview page in its iframe. The preview flashed "Loading preview…", showed 0 words, hid the other pictures, and could show stale data because the save to the server finishes a few seconds later. The editor now posts its current draft ads and slots to the preview (`postMessage`, same origin and parent window only), and the preview's store applies them without reloading.
+- **Busy buttons:** buttons that wait for the server now show a small spinner and a "…ing" label, and can't be pressed twice: **Publish Changes** and **Publish anyway** ("Publishing…", with Go back and closing the dialog blocked until it finishes), **+ Add to Library** ("Adding…") and the upload's **Save to ad** ("Uploading…").
+- **Busy buttons across the system:** the same spinner and label (new `BusyLabel` component) now appear on every button that waits for the server. Review: **Approve** ("Approving…") and **Reject** ("Rejecting…"); the dialog stays open until the server answers and shows the error there if it fails. Submit and edit forms (`SubmitForm`): the confirm button ("Saving…"), with Go back and the overlay blocked. Password pages: **Save** ("Saving…"). Word Library: **Yes, add**, rename **Save**, **Yes, remove** and **Yes, delete** ("Adding…", "Saving…", "Removing…", "Deleting…"); each dialog stays open until the server answers and shows the error if it fails. A busy button is now lighter (opacity 0.65) and can't be pressed again, so it is clear the click registered. `reject()` in the store now returns a promise and no longer shows its own error toast, because the Review dialog shows the error.
+- **Activate button on paused ads:** the play button of a paused ad in the Ad Library was faded (opacity 0.45), so it looked disabled. It is now a solid accent-color button with a white icon (dark on hover), so it is clear it can be clicked to turn the ad back on.
+- **Ads in the same slot take turns every 10 seconds:** before, a slot with two or more ads picked one at random on each page load and kept it. Now `AdSlot` shows the next ad (or picture) in the slot every 10 seconds, in order, looping. It waits while the tab is hidden or the ad has keyboard focus. Hovering does not pause it: an earlier version paused on hover, and because the slot is large the pointer often rested on it, so the ads looked stuck on one. The first ad is still random per visit (never the one seen last). The Ads page "Studio tip" text was updated.
+- **No guest navbar on hard refresh (existing bug):** after a hard refresh, the navbar showed the guest version ("Log in" button, no admin links) for about 2 s while it checked the saved login, so an admin looked logged out. The navbar now shows skeleton placeholders (GA-31 `Sk`) in the account area until the store is `ready`; the page content already uses the GA-31 skeletons. (Checking the saved login in parallel with the public data, also done here at first, now comes from GA-32.)
+- **Spinners kept turning with reduced motion:** the global `prefers-reduced-motion` rule stopped every animation after one frame, so on computers with animations turned off (Windows "Animation effects" off) every loading spinner looked frozen. Loading spinners are now exempt: they keep turning, slower (1.6 s per turn). Other motion is still reduced.
+- **Slot boxes match the slots:** the Ads page measured the preview once, 0.9 s after it loaded, often before the ads had appeared, so a placed ad's box (for example "aljonicks 970 × 250") was drawn much smaller than its slot. The preview is now measured again whenever its page or ad zones change size (`ResizeObserver` inside the preview, no scroll listeners).
+- **Ad saves no longer overwrite each other:** two saves of the same ad at once (for example "Add another picture" then "Remove" within a few seconds) let the slower save write old data back, leaving the removed picture in place. The store now sends ad saves one after another, and the API runs ad writes one at a time (`_one_write_at_a_time` in `routers/ads.py`).
+- **Fixed "The ad could not be saved." after an upload (existing bug):** every ad save deletes and re-inserts all ads (`SupabaseRepository._replace_ads`), and the database gave each ad a new id each time. The Ads page kept the old id, so its next save (for example, saving the uploaded picture) got 404 "Ad not found". Re-inserted ads and creatives now keep their ids. New ads still get an id from the database, and new creatives get a fresh uuid so every row in the bulk insert has the same keys.
+
+### Files changed
+
+- `database/migrations/009_ad_media_bucket.sql` (new) creates the `ad-media` bucket.
+- `backend/app/core/supabase_api.py` adds `upload_object()`.
+- `backend/app/routers/ads.py` adds `POST /api/ads/media` and runs ad writes one at a time.
+- `backend/app/repositories/supabase_store.py` keeps ad and creative ids when ads are saved.
+- `backend/tests/test_ads.py` adds upload tests (admin upload, video, 401/403, SVG, empty and oversized files).
+- `frontend/src/lib/store.tsx` adds `uploadAdMedia()`, applies draft ads posted by the Ads page to its preview, and sends ad saves one after another.
+- `frontend/src/app/admin/ads/page.tsx` uploads through the API, limits file types, updates the hints, uses `AdMediaView` for the picture preview, adds busy states to Publish, Publish anyway, Add to Library and Save to ad, posts the draft to the live preview instead of reloading it, and re-measures slot boxes when the preview resizes.
+- `frontend/src/components/AdMediaView.tsx` (new) shows a spinner until an ad picture or video loads.
+- `frontend/src/components/AdSlot.tsx` uses `AdMediaView` and rotates the ads in a slot every 10 seconds.
+- `frontend/src/components/Navbar.tsx` shows skeletons instead of "Log in" until the store is ready. After merging GA-32, `store.tsx` uses GA-32's parallel login check and keeps the Ads page preview draft when ads load.
+- `frontend/src/components/BusyLabel.tsx` (new) swaps a button label for a spinner and "…ing" text while it waits.
+- `frontend/src/app/admin/page.tsx` adds busy states to Approve and Reject and keeps the dialog open until done.
+- `frontend/src/app/admin/library/page.tsx` adds busy states to add, rename and remove category and to delete word.
+- `frontend/src/components/SubmitForm.tsx` adds a busy state to the confirm button.
+- `frontend/src/app/account/password/page.tsx` and `frontend/src/app/reset-password/page.tsx` add a busy state to Save.
+- `frontend/src/app/globals.css` adds the `.ad-media` loading styles, the `.btn-spinner` busy-button styles, the lighter `aria-busy` button style, and keeps loading spinners turning with reduced motion.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `python -m pytest -q` passed (`17 passed`, 2 new). `npx tsc --noEmit` passed. After merging `development` (GA-28, GA-31): pytest `17 passed`, `npx tsc --noEmit` and `npm run build` passed.
+- Ran `009_ad_media_bucket.sql` in the Supabase SQL Editor. The bucket is public, 10 MB, with the six allowed types.
+- Live: an admin upload through `POST /api/ads/media` returned a `…/storage/v1/object/public/ad-media/2026/12/….png` URL. The file downloaded without logging in, byte-for-byte identical. The test file was then deleted from the bucket.
+- Without the bucket, the endpoint returned 502 with the friendly message instead of crashing.
+- Live preview, checked in the browser: "Add another picture" then "Remove" caused 0 preview reloads, no "Loading preview…" and picture 1 stayed visible. Posting an empty draft emptied the slot in place.
+- Busy buttons, checked with every ad write held for 3 s and then cancelled (nothing reached the server): after **Publish anyway**, both publish buttons showed the spinner and "Publishing…", were disabled with `aria-busy="true"`, and Go back was disabled. They returned to "Publish Changes" when the request ended.
+- Hard refresh, checked in the browser logged in as admin on `/archive` after merging GA-31: the navbar went from skeletons straight to "archivist + Add Slang". "Log in" never appeared.
+- Rotation, checked in the browser on Home with "aljonicks" and "sa" both published in Below Hero: the picture changed at 6 s, 16 s, 26 s and 36 s, alternating between the two.
+- Reduced motion, checked in the browser with `prefers-reduced-motion: reduce`: a busy button's spinner had `animation-duration: 1.6s` and `animation-iteration-count: infinite` (it keeps turning), and the button's opacity was 0.65.
+- Slot box, checked at 1920 × 1000: the "aljonicks" box and the Home "Below Hero" slot had the same position and size on screen (723 × 186 px), with the picture inside it.
+- Overlapping saves: before the fix, "Add another picture" then "Remove" one second later left 2 pictures on the server. After the fix the two saves ran one after another (the second started when the first finished) and the ad ended with 1 picture.
+- Loading state, checked in the browser with the picture download delayed by 4 s: the slot showed the frame and spinner with the picture hidden, then the spinner disappeared and the picture showed at full opacity.
+- Uploading on the Ads page saved the file to the bucket, but the ad save failed with "The ad could not be saved." Reproduced through the API: the first save returned 200, then every later save returned 404. After the fix, five saves in a row returned 200 with the same ad and creative ids, and saving an existing plus a new creative together worked.
+
+### Pending
+
+- Re-upload the existing "damo" ad image: its file was only in one browser and its `media_url` is empty.
+- Files are not deleted from the bucket when an ad or creative is removed. Add cleanup later if storage grows.
+- Each ad save still deletes and re-inserts every ad (about 2–4 s on the free plan). During that window a read of the ads (the Ads page loading, or a visitor loading an ad slot) can briefly see no ads. Replacing it with per-ad updates in one transaction would be faster and safer. Left for a separate ticket.
+- Files are served with a 1-year cache. Each upload gets a new random name, so replacing an image always shows the new one, but a deleted file can stay reachable from the CDN for a while.
+- The browser-only IndexedDB code (`frontend/src/lib/adMedia.ts`) is kept so old creatives in the uploading admin's browser still preview. It can be removed once all ads are re-uploaded.
+- A full upload through the Ads page UI was not run. The busy states on Review, Word Library, the submit form and the password pages were type-checked but not clicked through in the browser.
+- Physical-device checks were not run.
+
 ## GA-35 — Apply Gen Archives UI Revisions
 
 - Priority: Medium. Type: UI Improvement. Role: Guest / Registered User / Admin. Page: Sign Up / Word Library / Home — Trending Right Now.

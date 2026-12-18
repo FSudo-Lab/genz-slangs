@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
 import type { Category, Result, Slang, SubmitInput } from "@/lib/types";
 import { slugify } from "@/lib/utils";
+import BusyLabel from "@/components/BusyLabel";
 
 const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "", relatedIds: [] };
 const MAX_RELATED = 5;
@@ -59,6 +60,8 @@ export default function SubmitForm({
   const [error, setError] = useState<string | null>(null);
   const [errKey, setErrKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
+  // The confirm dialog stays open with a spinner until the server answers.
+  const [saving, setSaving] = useState(false);
   const formRef = useRef<HTMLFormElement | null>(null);
   const catSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -175,29 +178,37 @@ export default function SubmitForm({
   };
 
   const handleConfirm = () => {
-    setConfirming(false);
-    void Promise.resolve(onSubmit(values)).then((res) => {
-    if (!res.ok) {
-      fail(res.error ?? "Something went wrong. Try again.");
-    } else {
-      setError(null);
-      if (!initial) {
-        setValues(blank());
-        setRelQuery("");
-      }
-    }
-    });
+    if (saving) return;
+    setSaving(true);
+    void Promise.resolve(onSubmit(values))
+      .then((res) => {
+        if (!res.ok) {
+          fail(res.error ?? "Something went wrong. Try again.");
+        } else {
+          setError(null);
+          if (!initial) {
+            setValues(blank());
+            setRelQuery("");
+          }
+        }
+      })
+      .finally(() => {
+        setSaving(false);
+        setConfirming(false);
+      });
   };
 
   const confirmModal = confirming && typeof document !== "undefined"
     ? createPortal(
-        <div className="modal-overlay" onClick={() => setConfirming(false)}>
+        <div className="modal-overlay" onClick={() => { if (!saving) setConfirming(false); }}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <h3>{modalTitle}</h3>
             <p>{modalText}</p>
             <div className="modal-actions">
-              <button className="btn btn-ink" onClick={handleConfirm}>{modalLabel}</button>
-              <button className="btn btn-ghost" onClick={() => setConfirming(false)}>Go back</button>
+              <button className="btn btn-ink" onClick={handleConfirm} disabled={saving} aria-busy={saving}>
+                <BusyLabel busy={saving} text="Saving…">{modalLabel}</BusyLabel>
+              </button>
+              <button className="btn btn-ghost" onClick={() => setConfirming(false)} disabled={saving}>Go back</button>
             </div>
           </div>
         </div>,
@@ -408,7 +419,7 @@ export default function SubmitForm({
       </div>
 
       <div className="form-actions">
-        <button className="btn btn-ink" type="submit" disabled={!!dup}>
+        <button className="btn btn-ink" type="submit" disabled={!!dup || saving}>
           {buttonLabel}
         </button>
         {onCancel && (

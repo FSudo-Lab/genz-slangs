@@ -1,7 +1,7 @@
 """Supabase-backed repository for profiles, slangs, notifications, and ads."""
 
 from concurrent.futures import ThreadPoolExecutor
-from uuid import UUID
+from uuid import UUID, uuid4
 from fastapi import HTTPException, status
 from app.core.supabase_api import SupabaseApi, SupabaseError
 from app.core.utils import now_iso
@@ -388,10 +388,15 @@ class SupabaseRepository:
         self.api.rest("DELETE", "ads", params={"id": "not.is.null"})
         id_map: dict[str, str] = {}
         for ad in ads:
+            # Keep an ad's id when it is re-inserted. A new id on every save left the Ads page
+            # holding an id that no longer existed, so its next save failed with "Ad not found".
+            # Brand-new ads ("ad-…" ids from create_ad) get an id from the database.
+            ad_row: dict[str, object] = {"id": ad.id} if _is_uuid(ad.id) else {}
             rows = self.api.rest(
                 "POST",
                 "ads",
                 body={
+                    **ad_row,
                     "name": ad.name,
                     "size": ad.size,
                     "active": ad.active,
@@ -410,6 +415,8 @@ class SupabaseRepository:
                     "ad_creatives",
                     body=[
                         {
+                            # Every row needs the same keys for a bulk insert, so new creatives get a fresh uuid here.
+                            "id": creative.id if _is_uuid(creative.id) else str(uuid4()),
                             "ad_id": new_id,
                             "position": index,
                             "media_type": creative.media.type if creative.media else None,

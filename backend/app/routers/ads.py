@@ -1,13 +1,23 @@
 """Admin Ads Manager and public ad-zone endpoints."""
 
+import base64
+import functools
 import secrets
+import threading
 import time
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from collections.abc import Callable
+from typing import TypeVar
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from starlette.concurrency import run_in_threadpool
+from app.core.config import Settings, get_settings
+from app.core.supabase_api import SupabaseError
 from app.core.utils import now_iso
-from app.dependencies import get_optional_user, get_repo, require_admin
+from app.dependencies import get_optional_user, get_repo, get_supabase_api, require_admin, supabase_enabled
 from app.repositories import DataRepository
 from app.schemas import (
     Ad,
+    AdMedia,
     AdsStateResponse,
     CreateAdRequest,
     PlaceAdRequest,
@@ -18,6 +28,71 @@ from app.schemas import (
 from app.services.ad_service import is_ad_live, validate_for_publish
 
 router = APIRouter(prefix="/api/ads", tags=["Ads"])
+
+_F = TypeVar("_F", bound=Callable[..., object])
+# Every ad change reads the whole ads state, edits it and writes it all back (the Supabase store deletes and
+# re-inserts every ad). Two changes running at once (a quick "add picture" then "remove picture", or two admins)
+# made the slower one overwrite the other, so ad writes run one at a time in this process.
+_ADS_WRITE_LOCK = threading.Lock()
+
+
+def _one_write_at_a_time(func: _F) -> _F:
+    @functools.wraps(func)
+    def wrapper(*args: object, **kwargs: object) -> object:
+        with _ADS_WRITE_LOCK:
+            return func(*args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
+
+
+AD_MEDIA_BUCKET = "ad-media"
+MAX_AD_MEDIA_BYTES = 10 * 1024 * 1024
+# Content type -> file extension. SVG is left out on purpose: it can carry scripts.
+AD_MEDIA_TYPES = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/gif": "gif",
+    "image/webp": "webp",
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+}
+
+
+@router.post("/media", response_model=AdMedia, status_code=status.HTTP_201_CREATED)
+async def upload_ad_media(
+    request: Request,
+    name: str = Query("", max_length=200),
+    _admin: UserInDB = Depends(require_admin),
+    settings: Settings = Depends(get_settings),
+) -> AdMedia:
+    """Store an ad image, GIF or video and return the public URL every visitor can load.
+
+    The browser sends the raw file as the request body with its own Content-Type.
+    With Supabase it goes to the public ad-media Storage bucket; the local JSON mode keeps it inline as a data URL.
+    """
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    extension = AD_MEDIA_TYPES.get(content_type)
+    if not extension:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a PNG, JPG, GIF, WebP, MP4 or WebM file.")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_AD_MEDIA_BYTES:
+        raise HTTPException(413, "File too large. Max 10 MB.")
+    content = await request.body()
+    if not content:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The file is empty.")
+    if len(content) > MAX_AD_MEDIA_BYTES:
+        raise HTTPException(413, "File too large. Max 10 MB.")
+
+    media_type = "video" if content_type.startswith("video/") else "image"
+    if supabase_enabled(settings):
+        path = f"{time.strftime('%Y/%m')}/{secrets.token_hex(16)}.{extension}"
+        try:
+            url = await run_in_threadpool(get_supabase_api().upload_object, AD_MEDIA_BUCKET, path, content, content_type)
+        except (SupabaseError, httpx.HTTPError) as exc:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't upload the file. Try again.") from exc
+    else:
+        url = f"data:{content_type};base64,{base64.b64encode(content).decode('ascii')}"
+    return AdMedia(type=media_type, url=url, name=name.strip() or None)
 
 
 @router.get("/zones/{zone}", response_model=list[Ad])
@@ -55,6 +130,7 @@ def get_ads_state(
 
 
 @router.post("", response_model=Ad, status_code=status.HTTP_201_CREATED)
+@_one_write_at_a_time
 def create_ad(
     payload: CreateAdRequest,
     _admin: UserInDB = Depends(require_admin),
@@ -75,6 +151,7 @@ def create_ad(
 
 
 @router.patch("/{ad_id}", response_model=Ad)
+@_one_write_at_a_time
 def update_ad(
     ad_id: str,
     payload: UpdateAdRequest,
@@ -106,6 +183,7 @@ def update_ad(
 
 
 @router.post("/{ad_id}/toggle", response_model=Ad)
+@_one_write_at_a_time
 def toggle_ad(
     ad_id: str,
     _admin: UserInDB = Depends(require_admin),
@@ -129,6 +207,7 @@ def toggle_ad(
 
 
 @router.delete("/{ad_id}")
+@_one_write_at_a_time
 def delete_ad(
     ad_id: str,
     _admin: UserInDB = Depends(require_admin),
@@ -150,6 +229,7 @@ def delete_ad(
 
 
 @router.put("/placements/{zone}", response_model=dict[str, list[str]])
+@_one_write_at_a_time
 def place_ad(
     zone: str,
     payload: PlaceAdRequest,
@@ -171,6 +251,7 @@ def place_ad(
 
 
 @router.delete("/placements/{zone}", response_model=dict[str, list[str]])
+@_one_write_at_a_time
 def remove_ad_from_zone(
     zone: str,
     ad_id: str | None = Query(default=None, alias="adId"),
@@ -193,6 +274,7 @@ def remove_ad_from_zone(
 
 
 @router.post("/publish", response_model=PublishAdsResponse)
+@_one_write_at_a_time
 def publish_ads(
     _admin: UserInDB = Depends(require_admin),
     repo: DataRepository = Depends(get_repo),

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "@/lib/store";
+import AdMediaView from "@/components/AdMediaView";
 import { useAdMediaUrl } from "@/lib/adMedia";
 import type { Ad, AdCreative } from "@/lib/types";
 import { toSafeUrl } from "@/lib/utils";
@@ -12,6 +13,17 @@ interface AdSlotProps {
 }
 
 interface Pick { key: string; ad: Ad; creative: AdCreative | null }
+
+/** With two or more ads (or pictures) in one slot, they take turns this often. */
+const ROTATE_MS = 10_000;
+
+function rememberLast(zone: string, key: string) {
+  try {
+    localStorage.setItem(`gen-archives:adlast:${zone}`, key);
+  } catch {
+    /* private mode */
+  }
+}
 
 /** Every ad in the zone contributes one entry per picture; an ad with no picture yet shows the placeholder. */
 function expand(ads: Ad[]): Pick[] {
@@ -38,11 +50,7 @@ function pickOne(zone: string, picks: Pick[]): Pick | null {
   const pool = picks.filter((p) => p.key !== last);
   const list = pool.length ? pool : picks;
   const chosen = list[Math.floor(Math.random() * list.length)];
-  try {
-    localStorage.setItem(key, chosen.key);
-  } catch {
-    /* ignore */
-  }
+  rememberLast(zone, chosen.key);
   return chosen;
 }
 
@@ -58,6 +66,25 @@ export default function AdSlot({ zone }: AdSlotProps) {
   useEffect(() => {
     if (!ready) return;
     setPickedKey((draft ? picks[0] : pickOne(zone, picks))?.key ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, zone, candidateKey, draft]);
+
+  // Take turns: every 10 s show the next ad in the slot. Hovering does NOT pause it (the slot is
+  // big, so the pointer often rests on it while reading). It only waits while the tab is hidden
+  // or the ad has keyboard focus, checked at each turn so nothing can get stuck "paused".
+  const slotRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!ready || picks.length < 2) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden || slotRef.current?.matches(":focus-visible")) return;
+      setPickedKey((current) => {
+        const index = picks.findIndex((p) => p.key === current);
+        const next = picks[(index + 1) % picks.length];
+        if (!draft) rememberLast(zone, next.key);
+        return next.key;
+      });
+    }, ROTATE_MS);
+    return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, zone, candidateKey, draft]);
 
@@ -84,12 +111,7 @@ export default function AdSlot({ zone }: AdSlotProps) {
   const fit = { width: "100%", height: "100%", objectFit: "contain", display: "block" } as CSSProperties;
 
   const content = hasMedia ? (
-    creative!.media!.type === "video" ? (
-      <video src={mediaUrl!} autoPlay muted loop playsInline style={fit} />
-    ) : (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={mediaUrl!} alt="Advertisement" style={fit} />
-    )
+    <AdMediaView key={mediaUrl!} type={creative!.media!.type} src={mediaUrl!} alt="Advertisement" style={fit} />
   ) : (
     <>
       <span className="ad-slot__label">Ad</span>
@@ -116,6 +138,7 @@ export default function AdSlot({ zone }: AdSlotProps) {
         className={className}
         style={style}
         aria-label={`Advertisement: ${ad?.name ?? "sponsored"}`}
+        ref={(el) => { slotRef.current = el; }}
       >
         {content}
       </a>
@@ -123,7 +146,7 @@ export default function AdSlot({ zone }: AdSlotProps) {
   }
 
   return (
-    <div className={className} style={style} aria-label="Advertisement" role="complementary">
+    <div className={className} style={style} aria-label="Advertisement" role="complementary" ref={(el) => { slotRef.current = el; }}>
       {content}
     </div>
   );

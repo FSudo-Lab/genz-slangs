@@ -16,7 +16,10 @@ import { pruneAdMedia } from "./adMedia";
 import { api, ApiError, getToken, setToken } from "./api";
 import { checkCategoryName as checkCategoryRules } from "./categories";
 import { DEFAULT_CATEGORIES } from "./types";
-import type { Ad, AdSize, AppNotification, LeaderRow, Result, Slang, SubmitInput, User } from "./types";
+import type { Ad, AdMedia, AdSize, AppNotification, LeaderRow, Result, Slang, SubmitInput, User } from "./types";
+
+/** Message the Ads page sends to its live preview iframe with the current draft ads and slots. */
+export const AD_DRAFT_MESSAGE = "gen-archives:ad-draft";
 
 /**
  * Pages talk only to useStore(). The data itself is read from and saved to the API.
@@ -70,7 +73,7 @@ interface Store {
   submit: (input: SubmitInput) => Promise<Result>;
   resubmit: (id: string, input: SubmitInput) => Promise<Result>;
   approve: (id: string) => Promise<Result>;
-  reject: (id: string, reason: string) => void;
+  reject: (id: string, reason: string) => Promise<Result>;
   recordView: (id: string) => void;
   resetDemo: () => void;
   categories: string[];
@@ -88,6 +91,8 @@ interface Store {
   ) => void;
   toggleAd: (id: string) => void;
   deleteAd: (id: string) => void;
+  /** Upload an ad image, GIF or video to the server and get back media every visitor can load. */
+  uploadAdMedia: (file: File) => Promise<AdMedia>;
   placeAd: (zone: string, adId: string) => void;
   removeAdFromZone: (zone: string, adId?: string) => void;
   publishPlacements: () => Promise<boolean>;
@@ -193,6 +198,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ads: [], publishedAds, adPlacements: {}, publishedPlacements };
   }, []);
 
+  // Ads page preview: the editor posts its current draft into this (iframe) page, so slots update in place.
+  const previewDraft = useRef<Pick<Snapshot, "ads" | "adPlacements"> | null>(null);
+  useEffect(() => {
+    if (window.self === window.top) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return;
+      const data = event.data as { type?: string; ads?: Ad[]; adPlacements?: Record<string, string[]> } | null;
+      if (data?.type !== AD_DRAFT_MESSAGE || !Array.isArray(data.ads) || !data.adPlacements) return;
+      const draft = { ads: data.ads, adPlacements: data.adPlacements };
+      previewDraft.current = draft;
+      setState((current) => ({ ...current, ...draft }));
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
   const refresh = useCallback(async (): Promise<{ username: string | null; unread: number }> => {
     // Requests that don't depend on each other run in parallel, so a full load takes two round trips instead of five.
     const meRequest: Promise<User | null> = getToken()
@@ -238,7 +259,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }));
     // Ads load after the page data so their requests don't queue in front of it. They never block the page.
     const ads = await loadAds(currentUser?.role === "admin").catch(() => emptyAds());
-    setState((current) => ({ ...current, ...ads }));
+    // A draft from the Ads page editor wins over the saved one (the save may still be in flight).
+    setState((current) => ({ ...current, ...ads, ...(previewDraft.current ?? {}) }));
     const unread = notifications.filter((item) => !item.read).length;
     return { username: currentUser?.username ?? null, unread };
   }, [loadAds]);
@@ -266,13 +288,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [state.ads, state.publishedAds, ready]);
 
-  const flushAdPatches = useCallback(async () => {
+  // Ad saves run one after another. Two saves of the same ad at once (for example "add picture" then
+  // "remove picture" within a few seconds) let the slower one overwrite the newer change on the server.
+  const adSaving = useRef<Promise<void>>(Promise.resolve());
+  const flushAdPatches = useCallback(() => {
     window.clearTimeout(adTimer.current);
-    const batch = [...adPatches.current.entries()];
-    adPatches.current.clear();
-    await Promise.all(
-      batch.map(([id, updates]) => api(`/api/ads/${id}`, { method: "PATCH", body: JSON.stringify(updates) })),
-    );
+    const run = adSaving.current.then(async () => {
+      // Read the queue when this save starts, so changes made while the previous save ran go out together.
+      const batch = [...adPatches.current.entries()];
+      adPatches.current.clear();
+      for (const [id, updates] of batch) await api(`/api/ads/${id}`, { method: "PATCH", body: JSON.stringify(updates) });
+    });
+    adSaving.current = run.catch(() => undefined);
+    return run;
   }, []);
 
   const queueAdPatch = useCallback(
@@ -527,16 +555,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const reject = useCallback(
-    (id: string, reason: string) => {
-      void (async () => {
-        try {
-          await api(`/api/admin/slangs/${id}/reject`, { method: "POST", body: JSON.stringify({ reason: reason.trim() }) });
-          await refresh();
-          pushToast("Rejected. The user will see the reason.");
-        } catch (error) {
-          pushToast(problem(error), "error");
-        }
-      })();
+    async (id: string, reason: string): Promise<Result> => {
+      try {
+        await api(`/api/admin/slangs/${id}/reject`, { method: "POST", body: JSON.stringify({ reason: reason.trim() }) });
+        await refresh();
+        pushToast("Rejected. The user will see the reason.");
+        return { ok: true };
+      } catch (error) {
+        // The Review dialog stays open and shows this error.
+        return { ok: false, error: problem(error) };
+      }
     },
     [pushToast, refresh],
   );
@@ -766,6 +794,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [pushToast],
   );
 
+  const uploadAdMedia = useCallback(
+    (file: File) =>
+      api<AdMedia>(`/api/ads/media?name=${encodeURIComponent(file.name.slice(0, 200))}`, {
+        method: "POST",
+        headers: { "Content-Type": file.type },
+        body: file,
+      }),
+    [],
+  );
+
   const placeAd = useCallback(
     (zone: string, adId: string) => {
       setState((current) => {
@@ -865,6 +903,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     updateAd,
     toggleAd,
     deleteAd,
+    uploadAdMedia,
     placeAd,
     removeAdFromZone,
     publishPlacements,
