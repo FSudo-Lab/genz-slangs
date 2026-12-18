@@ -621,3 +621,44 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - A guest can still count again by clearing browser data, using a private window or sending a different id. Logged-in counts can't be inflated this way.
 - Each view also updates the word's `updated_at` (existing trigger). Nothing sorts by it today.
 - Physical-device checks were not run.
+
+## GA-35 — Apply Gen Archives UI Revisions
+
+- Priority: Medium. Type: UI Improvement. Role: Guest / Registered User / Admin. Page: Sign Up / Word Library / Home — Trending Right Now.
+- Ticket branch: `feature/GA-35-Apply-Gen-Archive-ui-revisions`. Base: `development` at `922682f`. Reference: "Gen Archives UI Revision" (PDF from the PM).
+- Evidence: The "Log in" tab on the Sign Up page could not be clicked. Each word in the Word Library had a green line on its left. Trending Right Now showed six equal cards with no hierarchy.
+
+### Implementation
+
+- **Sign Up "Log in" tab:** the fixed top bar (logo and "Back to the site") spans the full width and sat on top of the tabs, so a click landed on the bar instead of the tab. The bar now ignores clicks (`pointer-events: none`) and only its links take them, so the tabs underneath work. Clicking "Log in" switches to the Log In form.
+- **Word Library line:** the status line on the left of each word is now ink (`--ink`, black) instead of green. Only the Word Library changes; My words still uses the status colors.
+- **Trending Right Now:** redesigned after the PDF reference (the HTML reference from the group chat was not available, so the PDF screenshot was used).
+  - A "Most viewed words" kicker above the heading, and "See all N words" on the right.
+  - #1 is a featured card: rank ("01 · Most viewed"), date and views, the word, category, meaning, example (with an "Example usage" label), contributor ("By @username") and "See how it's used →".
+  - #2 to #6 are a list beside it: rank, word, category, one-line meaning (cut with "…") and views. Each row opens the word.
+  - No pronunciation is shown.
+  - Mobile (860 px and below): the featured card sits above the list. At 480 px and below, each row's views move under the meaning.
+  - The loading skeleton follows the same layout.
+- **Word of the day label:** "Word of the day" and the view count were run together ("Word of the day2 views") because the label row had no styles. It is now a mono label row with "Word of the day" on the left (accent) and the views on the right (muted), with a gap between them. One view reads "1 view".
+
+### Files changed
+
+- `frontend/src/app/auth.css` lets clicks pass through the top bar.
+- `frontend/src/app/globals.css` makes the Word Library line ink, adds the Trending styles (`.trend-*`) and styles the Word of the day label row.
+- `frontend/src/components/TrendingSection.tsx` (new) renders the featured card, the list and the skeleton.
+- `frontend/src/app/page.tsx` uses `TrendingSection`, adds the kicker, and says "1 view" for one view in Word of the day.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser at 1280 × 720 and 375 × 812, on `/signup`: before the fix, the point at the center of the "Log in" tab belonged to the top bar. After the fix it is the "Log in" button, and clicking it switched the page to the Log In form.
+- `/admin/library` as admin: the line on the left of a word computes to `rgb(20, 20, 19)` (`#141413`, ink).
+- Word of the day at 1440 wide (screenshot checked): "WORD OF THE DAY" on the left and "2 VIEWS" on the right, apart.
+- Home at 1440 wide and 375 wide (screenshots checked): featured #1 with all its parts, #2 to #6 beside it on desktop and below it on mobile, no pronunciation, no horizontal scroll at 375 px.
+
+### Pending
+
+- `npm run build` was not run.
+- View counts are low right now because GA-33 reset them, so many trending words show "0 views".
+- Physical-device checks were not run.

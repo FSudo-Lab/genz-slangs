@@ -179,6 +179,10 @@ button[aria-busy="true"] { opacity: 0.65 !important; cursor: progress; pointer-e
 .wotd-example { margin-top: 16px; background: var(--bg); border-left: 2.5px solid var(--accent); padding: 10px 14px; font-size: 0.85rem; font-style: italic; font-weight: 500; line-height: 1.5; color: var(--ink); }
 .wotd-foot { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; font-family: var(--mono); font-size: 0.69rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .wotd-author { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* label row: "Word of the day" on the left, views on the right, never touching */
+.wotd small { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; font-family: var(--mono); font-size: 0.69rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.wotd small span:first-child { color: var(--accent); font-weight: 600; }
+.wotd small span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .wotd .go { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; transition: color 0.15s; }
 .wotd:hover .go { color: var(--accent); }
 .wotd .go span { display: inline-block; transition: transform 0.2s var(--out); }
@@ -257,6 +261,45 @@ button[aria-busy="true"] { opacity: 0.65 !important; cursor: progress; pointer-e
 @media (max-width: 768px) {
   .dict-card { padding: 18px 20px; }
   .dc-word { font-size: 1.5rem; }
+}
+
+/* GA-35: Home "Trending right now": #1 featured, #2 to #6 listed beside it */
+.trend { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 24px; align-items: start; }
+.trend-cat { font-family: var(--mono); font-size: 0.64rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.trend-feature { display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--ink); padding: 22px 24px; transition: transform 0.14s var(--out), box-shadow 0.14s var(--out); }
+a.trend-feature:hover { transform: translateY(-2px); box-shadow: 3px 3px 0 var(--ink); }
+.trend-feature-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.trend-feature-rank { color: var(--accent); font-weight: 600; }
+.trend-feature-stats { color: var(--muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.trend-feature-word { margin-top: 18px; font-size: clamp(1.9rem, 3.2vw, 2.3rem); font-weight: 700; line-height: 1.08; letter-spacing: -0.03em; color: var(--ink); word-break: break-word; }
+.trend-feature .trend-cat { margin-top: 8px; }
+.trend-feature-meaning { margin-top: 14px; font-size: 0.95rem; line-height: 1.55; color: var(--ink); }
+.trend-feature-example { margin-top: 16px; background: var(--bg); border-left: 2.5px solid var(--accent); padding: 10px 14px; }
+.trend-feature-label { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.trend-feature-example p { font-size: 0.88rem; font-style: italic; font-weight: 500; line-height: 1.5; color: var(--ink); }
+.trend-feature-foot { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.trend-feature-author { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trend-go { color: var(--ink); font-weight: 600; flex-shrink: 0; transition: color 0.15s; }
+a.trend-feature:hover .trend-go { color: var(--accent); }
+.trend-list { list-style: none; margin: 0; padding: 0; background: var(--paper); border: 1px solid var(--line); }
+.trend-list li + li { border-top: 1px solid var(--line); }
+.trend-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 64px; padding: 14px 18px; color: var(--ink); transition: background 0.15s; }
+a.trend-row:hover { background: var(--bg); }
+.trend-row-rank { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.trend-row-main { display: flex; flex-direction: column; min-width: 0; }
+.trend-row-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.trend-row-title b { font-size: 1.02rem; font-weight: 700; letter-spacing: -0.01em; }
+.trend-row-meaning { margin-top: 3px; font-size: 0.84rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trend-row-views { font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; transition: color 0.15s; }
+a.trend-row:hover .trend-row-views { color: var(--accent); }
+@media (max-width: 860px) {
+  .trend { grid-template-columns: 1fr; gap: 16px; }
+}
+@media (max-width: 480px) {
+  .trend-feature { padding: 18px 18px; }
+  .trend-row { grid-template-columns: 26px minmax(0, 1fr); align-items: start; gap: 10px; padding: 12px 14px; }
+  .trend-row-rank { padding-top: 3px; }
+  .trend-row-views { grid-column: 2; margin-top: 4px; }
 }
 
 /* desktop archive 2 COL | 3 COL density toggle */
@@ -1046,6 +1089,8 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .lib-cats { margin: 4px 0 6px; padding-top: 4px; }
 .lib-count { margin: 6px 0 4px; font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .lib-item .sub-actions { flex-wrap: wrap; }
+/* Word Library: every word here is published, so the status line is plain ink instead of green. */
+.sub-item.lib-item::before { background: var(--ink); }
 
 .lib-catman { display: flex; flex-direction: column; gap: 18px; max-width: 720px; }
 .lib-label { display: block; margin-bottom: 6px; font-family: var(--mono); font-weight: 500; font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
