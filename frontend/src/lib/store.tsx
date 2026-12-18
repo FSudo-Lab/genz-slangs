@@ -210,31 +210,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async (): Promise<{ username: string | null; unread: number }> => {
-    const [usersRaw, categories, approvedRaw] = await Promise.all([
+    // Requests that don't depend on each other run in parallel, so a full load takes two round trips instead of five.
+    const meRequest: Promise<User | null> = getToken()
+      ? api<Omit<User, "password">>("/api/auth/me")
+          .then(asUser)
+          .catch((error: unknown) => {
+            // Forget the token only when the API rejects it, not when the request was cut off (reload, lost connection).
+            if (error instanceof ApiError) setToken(null);
+            return null;
+          })
+      : Promise.resolve(null);
+    const [usersRaw, categories, approvedRaw, currentUser] = await Promise.all([
       api<Omit<User, "password">[]>("/api/users"),
       api<string[]>("/api/categories"),
       api<Slang[]>("/api/slangs"),
+      meRequest,
     ]);
     const users = usersRaw.map(asUser);
     let slangs = approvedRaw.map(asSlang);
     let notifications: AppNotification[] = [];
-    let currentUser: User | null = null;
-    let ads = emptyAds();
-    if (getToken()) {
-      try {
-        currentUser = asUser(await api<Omit<User, "password">>("/api/auth/me"));
-      } catch {
-        setToken(null);
-      }
-    }
     if (currentUser) {
-      const mine = (await api<Slang[]>("/api/slangs/me")).map(asSlang);
-      slangs = mergeSlangs(slangs, mine);
-      if (currentUser.role !== "admin") {
-        const notes = await api<{ items: AppNotification[]; unreadCount: number }>("/api/notifications");
-        notifications = notes.items ?? [];
-      } else {
+      if (currentUser.role === "admin") {
+        // The admin list already holds every word, including the admin's own.
         slangs = (await api<Slang[]>("/api/admin/slangs")).map(asSlang);
+      } else {
+        const [mine, notes] = await Promise.all([
+          api<Slang[]>("/api/slangs/me"),
+          api<{ items: AppNotification[]; unreadCount: number }>("/api/notifications"),
+        ]);
+        slangs = mergeSlangs(slangs, mine.map(asSlang));
+        notifications = notes.items ?? [];
       }
       if (!users.some((user) => user.id === currentUser.id)) users.push(currentUser);
     }
@@ -247,11 +252,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       notifications,
       currentUser,
     }));
-    try {
-      ads = await loadAds(currentUser?.role === "admin");
-    } catch {
-      ads = emptyAds();
-    }
+    // Ads load after the page data so their requests don't queue in front of it. They never block the page.
+    const ads = await loadAds(currentUser?.role === "admin").catch(() => emptyAds());
     setState((current) => ({ ...current, ...ads }));
     const unread = notifications.filter((item) => !item.read).length;
     return { username: currentUser?.username ?? null, unread };

@@ -429,6 +429,53 @@ Add a section here after finishing each ticket, using the same headings. Link th
 
 - Physical-device checks were not run.
 
+## GA-32 — Optimize Navigation Speed Within the System
+
+- Priority: Medium. Type: Performance Improvement. Role: All Roles. Page: System-wide.
+- Ticket branch: `task/GA-32-Optimize-Navigation-Speed-Within-the-system`. Base: `development` at `9b1d0fa`.
+- Evidence: There was a noticeable delay when moving from one page to another within the system.
+
+### Cause
+
+- Moving between pages with the navbar was already fast (60–140 ms): every link uses Next.js `<Link>`, and the data is loaded once by the store, not per page.
+- The delay came from the **full data load** in `refresh()` (`frontend/src/lib/store.tsx`). It runs when the site opens or is reloaded, after logging in or out, and after every action (submit, approve, reject, edit). Until it finishes, signed-in pages are empty or show a spinner.
+  - **Frontend:** the requests ran one after another in five steps: users + categories + slangs → `/api/auth/me` → `/api/slangs/me` → `/api/notifications` or `/api/admin/slangs` → ads. Admins also downloaded `/api/slangs/me` and then threw it away, because `/api/admin/slangs` replaces it.
+  - **Backend:** `SupabaseRepository.list_slangs()` made three Supabase calls one after another (categories, relations, slangs). Every slang endpoint uses it, so each one took 0.6–0.85 s.
+- Measured before the fix: content ready after ~3.0 s for an admin and ~2.5 s for a user.
+- In `npm run dev`, the first visit to each page also waits 0.5–1.3 s while Next.js compiles it. This only happens in development; a production build is precompiled.
+
+### Implementation
+
+- `refresh()` now runs independent requests together. `/api/auth/me` runs with users, categories and slangs. Then admins load only `/api/admin/slangs`, and users load `/api/slangs/me` and `/api/notifications` together. A full load is now two round trips instead of five.
+- Ads load after the page data, so their requests (nine ad zones for users and guests) don't queue in front of it. Ads still never block the page.
+- The saved login token is cleared only when the API rejects it. A request that was cut off (reload, lost connection) no longer logs the user out.
+- `list_slangs()` runs its three Supabase reads at the same time with a small thread pool.
+- What each role sees is unchanged.
+
+### Files changed
+
+- `frontend/src/lib/store.tsx` parallelizes `refresh()`, drops the unused admin request, loads ads after page data, and keeps the token on cut-off requests.
+- `backend/app/repositories/supabase_store.py` runs the three reads in `list_slangs()` in parallel.
+- `docs/context-file-tickets.md` records the cause, fix and verification.
+
+### Verification
+
+- `py -3.12 -m pytest -q` passed (`15 passed`). `npx tsc --noEmit` passed.
+- Measured in a browser against the live Supabase project, signed-in full load until the page data is ready:
+  - Admin: ~3.0 s → ~1.1 s.
+  - User: ~2.5 s → ~1.2 s.
+  - `/api/slangs`: ~0.63 s → ~0.15–0.2 s.
+- Navbar navigation stayed fast for guest, user and admin across Home, Archive, Top 10, My words, Review, Word Library and Ad Manager. Each page showed its title, the user's bell was present, and there were no console errors.
+- A token set before a reload that cut off the first requests was kept, and the admin data loaded on the next try.
+- No database or dependency changes.
+
+### Pending
+
+- `npm run build` was not run because the dev server was using the same `.next` folder. Run it before merging.
+- Optional: `next dev --turbopack` would shorten the first-visit compile in development. Not changed here because it affects how the whole team runs the app.
+- Some home networks (for example, PLDT) cannot reach one of the Supabase project's two Cloudflare IP addresses, so some requests can still hang. That is outside the code.
+- Physical-device checks were not run.
+
 ## GA-33 — Implement View Count
 
 - Priority: Medium. Type: Security / Backend Integration. Role: All Roles. Page: Archive — Word Details / Top 10.
