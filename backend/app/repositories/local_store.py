@@ -1,6 +1,7 @@
 """Thread-safe local in-memory repository with optional JSON file persistence."""
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from app.schemas import CATEGORIES, Ad, AdsStateResponse, AppNotification, Slang, UserInDB
@@ -16,6 +17,8 @@ class LocalJsonRepository:
         self._users: list[UserInDB] = []
         self._slangs: list[Slang] = []
         self._notifications: list[AppNotification] = []
+        # GA-33: counted views, {slangId, viewerKey, viewedAt}.
+        self._views: list[dict] = []
         self._ads: list[Ad] = []
         self._published_ads: list[Ad] = []
         self._ad_placements: dict[str, list[str]] = {}
@@ -31,6 +34,7 @@ class LocalJsonRepository:
                     self._users = [UserInDB.model_validate(u) for u in raw.get("users", [])]
                     self._slangs = [Slang.model_validate(s) for s in raw.get("slangs", [])]
                     self._notifications = [AppNotification.model_validate(n) for n in raw.get("notifications", [])]
+                    self._views = [dict(v) for v in raw.get("slangViews", [])]
                     self._ads = [Ad.model_validate(a) for a in raw.get("ads", [])]
                     self._published_ads = [Ad.model_validate(a) for a in raw.get("publishedAds", [])]
                     self._ad_placements = {k: list(v) for k, v in raw.get("adPlacements", {}).items()}
@@ -50,6 +54,7 @@ class LocalJsonRepository:
             "users": [u.model_dump(by_alias=True) for u in self._users],
             "slangs": [s.model_dump(by_alias=True) for s in self._slangs],
             "notifications": [n.model_dump(by_alias=True) for n in self._notifications],
+            "slangViews": self._views,
             "ads": [a.model_dump(by_alias=True) for a in self._ads],
             "publishedAds": [a.model_dump(by_alias=True) for a in self._published_ads],
             "adPlacements": self._ad_placements,
@@ -66,6 +71,7 @@ class LocalJsonRepository:
             self._users = build_seed_users()
             self._slangs = build_seed_slangs()
             self._notifications = []
+            self._views = []
             self._ads = []
             self._published_ads = []
             self._ad_placements = {}
@@ -149,7 +155,24 @@ class LocalJsonRepository:
                     rest = [related for related in item.related_ids if related != slang_id]
                     item.related_ids = rest or None
             self._notifications = [item for item in self._notifications if item.slang_id != slang_id]
+            self._views = [item for item in self._views if item["slangId"] != slang_id]
             self._persist()
+
+    def record_view(self, slang_id: str, viewer_key: str, window_seconds: int | None) -> tuple[int, bool]:
+        with self._lock:
+            slang = next((item for item in self._slangs if item.id == slang_id), None)
+            if not slang:
+                return 0, False
+            now = datetime.now(timezone.utc)
+            since = now - timedelta(seconds=window_seconds) if window_seconds is not None else None
+            for item in self._views:
+                if item["slangId"] == slang_id and item["viewerKey"] == viewer_key:
+                    if since is None or datetime.fromisoformat(item["viewedAt"]) > since:
+                        return slang.views, False
+            self._views.append({"slangId": slang_id, "viewerKey": viewer_key, "viewedAt": now.isoformat()})
+            slang.views += 1
+            self._persist()
+            return slang.views, True
 
     def list_categories(self) -> list[str]:
         with self._lock:

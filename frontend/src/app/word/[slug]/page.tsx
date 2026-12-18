@@ -17,7 +17,7 @@ export default function WordPage() {
   const slang = getBySlug(params.slug);
   const id = slang?.id;
 
-  // One view per session per word (guests included).
+  // Counted by the API: once per signed-in user, or once per guest browser every 24 hours.
   useEffect(() => {
     if (ready && id) recordView(id);
   }, [ready, id, recordView]);
