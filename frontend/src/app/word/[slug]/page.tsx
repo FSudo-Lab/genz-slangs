@@ -176,10 +176,6 @@ export default function WordPage() {
         </div>
       )}
 
-      <div className="ad-wrap" data-ad-zone="word:below-related">
-        <AdSlot zone="word:below-related" />
-      </div>
-
       {sorted.length > 2 && (
         <div className="neighbors">
           <Link href={`/word/${prev.slug}`} className="card neighbor">
