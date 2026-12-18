@@ -429,6 +429,53 @@ Add a section here after finishing each ticket, using the same headings. Link th
 
 - Physical-device checks were not run.
 
+## GA-32 — Optimize Navigation Speed Within the System
+
+- Priority: Medium. Type: Performance Improvement. Role: All Roles. Page: System-wide.
+- Ticket branch: `task/GA-32-Optimize-Navigation-Speed-Within-the-system`. Base: `development` at `9b1d0fa`.
+- Evidence: There was a noticeable delay when moving from one page to another within the system.
+
+### Cause
+
+- Moving between pages with the navbar was already fast (60–140 ms): every link uses Next.js `<Link>`, and the data is loaded once by the store, not per page.
+- The delay came from the **full data load** in `refresh()` (`frontend/src/lib/store.tsx`). It runs when the site opens or is reloaded, after logging in or out, and after every action (submit, approve, reject, edit). Until it finishes, signed-in pages are empty or show a spinner.
+  - **Frontend:** the requests ran one after another in five steps: users + categories + slangs → `/api/auth/me` → `/api/slangs/me` → `/api/notifications` or `/api/admin/slangs` → ads. Admins also downloaded `/api/slangs/me` and then threw it away, because `/api/admin/slangs` replaces it.
+  - **Backend:** `SupabaseRepository.list_slangs()` made three Supabase calls one after another (categories, relations, slangs). Every slang endpoint uses it, so each one took 0.6–0.85 s.
+- Measured before the fix: content ready after ~3.0 s for an admin and ~2.5 s for a user.
+- In `npm run dev`, the first visit to each page also waits 0.5–1.3 s while Next.js compiles it. This only happens in development; a production build is precompiled.
+
+### Implementation
+
+- `refresh()` now runs independent requests together. `/api/auth/me` runs with users, categories and slangs. Then admins load only `/api/admin/slangs`, and users load `/api/slangs/me` and `/api/notifications` together. A full load is now two round trips instead of five.
+- Ads load after the page data, so their requests (nine ad zones for users and guests) don't queue in front of it. Ads still never block the page.
+- The saved login token is cleared only when the API rejects it. A request that was cut off (reload, lost connection) no longer logs the user out.
+- `list_slangs()` runs its three Supabase reads at the same time with a small thread pool.
+- What each role sees is unchanged.
+
+### Files changed
+
+- `frontend/src/lib/store.tsx` parallelizes `refresh()`, drops the unused admin request, loads ads after page data, and keeps the token on cut-off requests.
+- `backend/app/repositories/supabase_store.py` runs the three reads in `list_slangs()` in parallel.
+- `docs/context-file-tickets.md` records the cause, fix and verification.
+
+### Verification
+
+- `py -3.12 -m pytest -q` passed (`15 passed`). `npx tsc --noEmit` passed.
+- Measured in a browser against the live Supabase project, signed-in full load until the page data is ready:
+  - Admin: ~3.0 s → ~1.1 s.
+  - User: ~2.5 s → ~1.2 s.
+  - `/api/slangs`: ~0.63 s → ~0.15–0.2 s.
+- Navbar navigation stayed fast for guest, user and admin across Home, Archive, Top 10, My words, Review, Word Library and Ad Manager. Each page showed its title, the user's bell was present, and there were no console errors.
+- A token set before a reload that cut off the first requests was kept, and the admin data loaded on the next try.
+- No database or dependency changes.
+
+### Pending
+
+- `npm run build` was not run because the dev server was using the same `.next` folder. Run it before merging.
+- Optional: `next dev --turbopack` would shorten the first-visit compile in development. Not changed here because it affects how the whole team runs the app.
+- Some home networks (for example, PLDT) cannot reach one of the Supabase project's two Cloudflare IP addresses, so some requests can still hang. That is outside the code.
+- Physical-device checks were not run.
+
 ## GA-34 — Store Ad Media in Supabase
 
 - Type: New Feature. Role: Admin (uploads) / All visitors (see ads). Page: Admin Ads.
@@ -447,7 +494,7 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - **Busy buttons across the system:** the same spinner and label (new `BusyLabel` component) now appear on every button that waits for the server. Review: **Approve** ("Approving…") and **Reject** ("Rejecting…"); the dialog stays open until the server answers and shows the error there if it fails. Submit and edit forms (`SubmitForm`): the confirm button ("Saving…"), with Go back and the overlay blocked. Password pages: **Save** ("Saving…"). Word Library: **Yes, add**, rename **Save**, **Yes, remove** and **Yes, delete** ("Adding…", "Saving…", "Removing…", "Deleting…"); each dialog stays open until the server answers and shows the error if it fails. A busy button is now lighter (opacity 0.65) and can't be pressed again, so it is clear the click registered. `reject()` in the store now returns a promise and no longer shows its own error toast, because the Review dialog shows the error.
 - **Activate button on paused ads:** the play button of a paused ad in the Ad Library was faded (opacity 0.45), so it looked disabled. It is now a solid accent-color button with a white icon (dark on hover), so it is clear it can be clicked to turn the ad back on.
 - **Ads in the same slot take turns every 10 seconds:** before, a slot with two or more ads picked one at random on each page load and kept it. Now `AdSlot` shows the next ad (or picture) in the slot every 10 seconds, in order, looping. It waits while the tab is hidden or the ad has keyboard focus. Hovering does not pause it: an earlier version paused on hover, and because the slot is large the pointer often rested on it, so the ads looked stuck on one. The first ad is still random per visit (never the one seen last). The Ads page "Studio tip" text was updated.
-- **No guest navbar on hard refresh (existing bug):** after a hard refresh, the navbar showed the guest version ("Log in" button, no admin links) for about 2 s while it checked the saved login, so an admin looked logged out. The navbar now shows skeleton placeholders (GA-31 `Sk`) in the account area until the store is `ready`; the page content already uses the GA-31 skeletons. The saved login is also checked at the same time as the public data instead of after it, so the wait is shorter.
+- **No guest navbar on hard refresh (existing bug):** after a hard refresh, the navbar showed the guest version ("Log in" button, no admin links) for about 2 s while it checked the saved login, so an admin looked logged out. The navbar now shows skeleton placeholders (GA-31 `Sk`) in the account area until the store is `ready`; the page content already uses the GA-31 skeletons. (Checking the saved login in parallel with the public data, also done here at first, now comes from GA-32.)
 - **Spinners kept turning with reduced motion:** the global `prefers-reduced-motion` rule stopped every animation after one frame, so on computers with animations turned off (Windows "Animation effects" off) every loading spinner looked frozen. Loading spinners are now exempt: they keep turning, slower (1.6 s per turn). Other motion is still reduced.
 - **Slot boxes match the slots:** the Ads page measured the preview once, 0.9 s after it loaded, often before the ads had appeared, so a placed ad's box (for example "aljonicks 970 × 250") was drawn much smaller than its slot. The preview is now measured again whenever its page or ad zones change size (`ResizeObserver` inside the preview, no scroll listeners).
 - **Ad saves no longer overwrite each other:** two saves of the same ad at once (for example "Add another picture" then "Remove" within a few seconds) let the slower save write old data back, leaving the removed picture in place. The store now sends ad saves one after another, and the API runs ad writes one at a time (`_one_write_at_a_time` in `routers/ads.py`).
@@ -464,7 +511,7 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - `frontend/src/app/admin/ads/page.tsx` uploads through the API, limits file types, updates the hints, uses `AdMediaView` for the picture preview, adds busy states to Publish, Publish anyway, Add to Library and Save to ad, posts the draft to the live preview instead of reloading it, and re-measures slot boxes when the preview resizes.
 - `frontend/src/components/AdMediaView.tsx` (new) shows a spinner until an ad picture or video loads.
 - `frontend/src/components/AdSlot.tsx` uses `AdMediaView` and rotates the ads in a slot every 10 seconds.
-- `frontend/src/components/Navbar.tsx` shows skeletons instead of "Log in" until the store is ready. `frontend/src/lib/store.tsx` checks the saved login in parallel with the public data.
+- `frontend/src/components/Navbar.tsx` shows skeletons instead of "Log in" until the store is ready. After merging GA-32, `store.tsx` uses GA-32's parallel login check and keeps the Ads page preview draft when ads load.
 - `frontend/src/components/BusyLabel.tsx` (new) swaps a button label for a spinner and "…ing" text while it waits.
 - `frontend/src/app/admin/page.tsx` adds busy states to Approve and Reject and keeps the dialog open until done.
 - `frontend/src/app/admin/library/page.tsx` adds busy states to add, rename and remove category and to delete word.
