@@ -48,6 +48,8 @@ function ArchiveInner() {
   const [letter, setLetter] = useState<string | null>(saved?.letter ?? null);
   const [page, setPage] = useState<number>(saved?.page && saved.page > 0 ? saved.page : 1);
   const resultsTopRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const archiveBodyRef = useRef<HTMLDivElement | null>(null);
   const [showCats, setShowCats] = useState(false);
   const [showLetters, setShowLetters] = useState(false);
   const [sortOpen, setSortOpen] = useState(false);
@@ -141,6 +143,19 @@ function ArchiveInner() {
   const totalPages = Math.max(1, Math.ceil(results.length / PER_PAGE));
   const current = Math.min(page, totalPages);
   const pageResults = results.slice((current - 1) * PER_PAGE, current * PER_PAGE);
+  // The side ad sticks below the sticky search/filter bar. Its height changes (filter rows open and close),
+  // so it is measured and passed to the CSS as --arch-bar-h.
+  useEffect(() => {
+    const bar = toolbarRef.current;
+    const body = archiveBodyRef.current;
+    if (!bar || !body) return;
+    const sync = () => body.style.setProperty("--arch-bar-h", `${bar.offsetHeight}px`);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+
   const goTo = (p: number) => {
     const next = Math.min(Math.max(1, p), totalPages);
     if (next === current) return;
@@ -361,7 +376,7 @@ function ArchiveInner() {
         )}
       </div>
 
-      <div className="toolbar arch-d">
+      <div className="toolbar arch-d" ref={toolbarRef}>
         <div className="tb-row">
           <div className="tb-search">
             <svg className="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
@@ -472,7 +487,7 @@ function ArchiveInner() {
         <AdSlot zone="archive:above-grid" />
       </div>
 
-      <div className="archive-body">
+      <div className="archive-body" ref={archiveBodyRef}>
         <div className="archive-main" ref={resultsTopRef}>
           {!ready ? (
             <ArchiveCardsSkeleton cols={gridCols} count={6} />

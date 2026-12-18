@@ -662,3 +662,38 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - `npm run build` was not run.
 - View counts are low right now because GA-33 reset them, so many trending words show "0 views".
 - Physical-device checks were not run.
+
+## GA-37 — Make the Archive Side Ad Stay Visible While Scrolling
+
+- Priority: Low. Type: UI Improvement. Role: Guest / Registered User. Page: Archive — Side Ad.
+- Ticket branch: `feature/GA-37-Remove-Selected-Adslot`. Base: `development` at `392c546` (GA-36 was not merged yet).
+- Task: the Archive side ad scrolled away with the page. It should stay in view beside the word list, fully visible (not under the navbar or the search and filter bar), stop before the footer, and stay in its normal place on mobile and tablet.
+
+### Implementation
+
+- **Sticky side ad (desktop):** `.archive-sidebar` is `position: sticky` at 1025 px wide and up (and at least 600 px tall). Its `top` is the navbar height + the search/filter bar height + 16 px, so it sits just under the bar and is never covered.
+- **Bar height:** the search/filter bar changes height (the Category and A–Z rows open and close), so the Archive page measures it with a `ResizeObserver` and passes it to the CSS as `--arch-bar-h` on `.archive-body`.
+- **Stops before the footer:** a sticky element cannot leave its parent, and the side ad's parent is `.archive-body` (the word list area). When the list ends, the ad scrolls up with it and never reaches the footer. No scroll listener is used.
+- **Mobile and tablet (1024 px and below) and short screens:** no sticky rule, so the ad stays where it was (stacked under the list at 900 px and below).
+
+### Files changed
+
+- `frontend/src/app/archive/page.tsx` adds refs to the bar and the archive body, and measures the bar height into `--arch-bar-h`.
+- `frontend/src/app/globals.css` adds the sticky rule for the side ad on desktop.
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser, `/archive`, positions measured while scrolling (top / bottom in px):
+  - 1440 × 900, 1920 × 1000 and 1280 × 720: bar 68–187, side ad 203–453 in the middle and at the end of the page (16 px under the bar). Footer below the ad at the end.
+  - Category row open (bar 68–240): side ad moved to 256–506, still under the bar. `--arch-bar-h` went from 119 px to 172 px.
+  - Search "rizz" (one result): side ad 203–453, inside the list area (172–752), footer at 832.
+  - 1024 × 768 and 375 × 812: `position: static`; the ad scrolls with the page as before.
+- Screenshots checked at 1440 wide (mid-scroll with the category row open, and the end of a short result list).
+
+### Pending
+
+- `npm run build` was not run.
+- Physical-device checks were not run.
+- The branch name says "Remove-Selected-Adslot" but the ticket is the sticky side ad.
