@@ -662,3 +662,47 @@ Add a section here after finishing each ticket, using the same headings. Link th
 - `npm run build` was not run.
 - View counts are low right now because GA-33 reset them, so many trending words show "0 views".
 - Physical-device checks were not run.
+
+## GA-36 — Remove Three Ad Slots
+
+- Priority: Low. Type: UI Improvement. Role: Guest / Registered User / Admin. Page: Home / Archive — Word Details / Top 10 / Ads Manager.
+- Ticket branch: `feature/GA-36-Remove-threes-adslot`. Base: `development` at `392c546`.
+- Task: remove the Home ad, the ad below the related words on Word Details, and the ad below the rankings on Top 10. No empty space may be left, and the slots must no longer be offered in the Ads Manager.
+
+### Implementation
+
+- **Pages:** removed the three slots from the pages: Home "Below Hero" (`home:hero-bottom`), Word "Below Related Words" (`word:below-related`) and Top 10 "Below Rankings" (`leaderboard:below-list`). The whole `ad-wrap` block went with each, so no padding is left behind. Home no longer imports `AdSlot`.
+- **Ads Manager:** the three slots are gone from `AD_ZONES` and the page wireframes, so they no longer show in the preview or in "Add to a slot". Home had no slot left, so the Home tab is removed from the Ads Manager (and from `PageId`); the manager now opens on Archive.
+- **API:** `backend/app/routers/ads.py` has an `AD_ZONES` list of the slots that exist. Placing an ad in any other slot returns 400 "This ad slot does not exist." Publishing only copies placements of existing slots, so an old draft placement cannot go live.
+- **Database:** `database/migrations/011_remove_ad_slots.sql` deletes every draft and published placement in the three slots (the ads themselves stay in the library) and narrows `ad_placements_zone_check` to the six remaining slots.
+
+Remaining slots: Archive Above Results Grid, Archive Below Results Grid, Archive Side Banner, Top 10 Above Podium, Word Below Word Hero, Word Below Details.
+
+### Files changed
+
+- `frontend/src/app/page.tsx` removes the Home ad.
+- `frontend/src/app/word/[slug]/page.tsx` removes the ad below the related words.
+- `frontend/src/app/leaderboard/page.tsx` removes the ad below the rankings.
+- `frontend/src/lib/adZones.ts` removes the three slots, the Home wireframe and `"home"` from `PageId`.
+- `frontend/src/app/admin/ads/page.tsx` removes the Home tab and its preview URL, and opens on Archive.
+- `backend/app/routers/ads.py` adds the slot list, rejects unknown slots and publishes only existing ones.
+- `backend/tests/test_ads.py` uses a real slot and adds a test that the three removed slots return 400.
+- `database/migrations/011_remove_ad_slots.sql` (new) and `database/README.md` (lists 011).
+- `docs/context-file-tickets.md` records the change.
+
+### Verification
+
+- `python -m pytest -q`: 25 passed. `npx tsc --noEmit` passed.
+- Browser at 1440 wide (screenshots checked):
+  - `/`: no `[data-ad-zone]` on the page. The hero is followed directly by Trending right now.
+  - `/word/no-cap`: only `word:below-hero` and `word:below-details` remain. The related words are followed by Previous / Next 36 px below (the normal `.neighbors` margin).
+  - `/leaderboard`: only `leaderboard:above-podium` remains. The rankings end and the footer follows, with no empty block.
+
+### Database changes
+
+- Run `database/migrations/011_remove_ad_slots.sql` in the Supabase SQL Editor. Until it runs, the slot list in the database still allows the old slots, but the API already rejects them.
+
+### Pending
+
+- `npm run build` was not run.
+- The Ads Manager was not opened in the browser as admin; the change there is checked by `tsc` and the code only.

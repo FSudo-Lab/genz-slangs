@@ -1,7 +1,7 @@
 import type { AdSize } from "./types";
 
 export type ZoneRisk = "safe" | "caution" | "danger";
-export type PageId = "home" | "archive" | "word" | "leaderboard";
+export type PageId = "archive" | "word" | "leaderboard";
 
 export interface AdZone {
   key: string;
@@ -17,19 +17,15 @@ export type WireframeBlock =
   | { type: "zone"; zoneKey: string };
 
 export const AD_ZONES: AdZone[] = [
-  // Home page
-  { key: "home:hero-bottom",    page: "home",    label: "Below Hero",           risk: "caution", note: "Visible on first load — may push stats below the fold on smaller screens." },
   // Archive page
   { key: "archive:above-grid",  page: "archive", label: "Above Results Grid",   risk: "caution", note: "Between filters and results. Users scan this area quickly — could be overlooked or mistaken for a result." },
   { key: "archive:below-grid",  page: "archive", label: "Below Results Grid",   risk: "safe",    note: "After all results, before the footer. Very low disruption." },
   { key: "archive:sidebar",     page: "archive", label: "Side Banner",          risk: "safe",    note: "Fixed-width right sidebar. Width is locked; only height is adjustable.", heightOnly: true },
   // Leaderboard page
   { key: "leaderboard:above-podium", page: "leaderboard", label: "Above Podium",    risk: "safe",    note: "Between the tab switcher and the top-3 podium. Good visibility, low disruption." },
-  { key: "leaderboard:below-list",   page: "leaderboard", label: "Below Rankings",  risk: "safe",    note: "After the full top-10 list, before the footer. Very low disruption." },
   // Word page
   { key: "word:below-hero",     page: "word",    label: "Below Word Hero",      risk: "danger",  note: "Directly under the main definition. Users are still reading — high disruption risk and may hurt SEO." },
   { key: "word:below-details",  page: "word",    label: "Below Details",        risk: "safe",    note: "Between the detail panel and related words. Good placement." },
-  { key: "word:below-related",  page: "word",    label: "Below Related Words",  risk: "safe",    note: "After related chips, before prev/next navigation. Minimal disruption." },
 ];
 
 export const PAGE_WIREFRAMES: Record<PageId, WireframeBlock[]> = {
@@ -39,17 +35,6 @@ export const PAGE_WIREFRAMES: Record<PageId, WireframeBlock[]> = {
     { type: "zone",    zoneKey: "leaderboard:above-podium" },
     { type: "section", label: "🥇 Podium (top 3)",                   height: 100 },
     { type: "section", label: "📋 Rankings list (4–10)",             height: 120 },
-    { type: "zone",    zoneKey: "leaderboard:below-list" },
-    { type: "section", label: "Footer",                               height: 36, bg: "#0d0b1f" },
-  ],
-  home: [
-    { type: "section", label: "🧭 Navbar",                            height: 36, bg: "#1b1cc4" },
-    { type: "section", label: "🏠 Hero — title, search, stats",       height: 110, bg: "#2a2bf0" },
-    { type: "zone",    zoneKey: "home:hero-bottom" },
-    { type: "section", label: "🔥 Trending Right Now (6 cards)",      height: 80 },
-    { type: "section", label: "📋 How It Works (3 steps)",            height: 60 },
-    { type: "section", label: "🏆 Top Contributors",                  height: 60 },
-    { type: "section", label: "🎯 Submit CTA Band",                   height: 56, bg: "#ff7ac6" },
     { type: "section", label: "Footer",                               height: 36, bg: "#0d0b1f" },
   ],
   archive: [
@@ -68,7 +53,6 @@ export const PAGE_WIREFRAMES: Record<PageId, WireframeBlock[]> = {
     { type: "section", label: "📋 Detail Grid — usage + meta panel", height: 100 },
     { type: "zone",    zoneKey: "word:below-details" },
     { type: "section", label: "🔗 More in category (chips)",          height: 44 },
-    { type: "zone",    zoneKey: "word:below-related" },
     { type: "section", label: "⬅️ ➡️ Prev / Next navigation",        height: 44 },
     { type: "section", label: "Footer",                               height: 36, bg: "#0d0b1f" },
   ],

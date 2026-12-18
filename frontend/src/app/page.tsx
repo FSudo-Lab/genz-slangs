@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import AdSlot from "@/components/AdSlot";
 import CountUp from "@/components/CountUp";
 import SearchBox from "@/components/SearchBox";
 import { Sk } from "@/components/Skeletons";
@@ -91,10 +90,6 @@ export default function HomePage() {
             </div>
           ) : null}
         </section>
-      </div>
-
-      <div className="container ad-wrap" data-ad-zone="home:hero-bottom">
-        <AdSlot zone="home:hero-bottom" />
       </div>
 
       <section className="container section">

@@ -128,9 +128,6 @@ export default function LeaderboardPage() {
         </div>
       )}
 
-      <div className="ad-wrap" data-ad-zone="leaderboard:below-list">
-        <AdSlot zone="leaderboard:below-list" />
-      </div>
     </div>
   );
 }
