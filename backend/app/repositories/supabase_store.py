@@ -113,6 +113,9 @@ class SupabaseRepository:
 
     def update_slang(self, slang: Slang) -> Slang:
         body = self._slang_body(slang)
+        # Views only change through record_view(); writing them here could undo a view
+        # counted while this edit was in progress.
+        body.pop("views", None)
         try:
             self.api.rest("PATCH", "slangs", params={"id": f"eq.{slang.id}"}, body=body)
         except SupabaseError as exc:
@@ -125,6 +128,16 @@ class SupabaseRepository:
 
     def delete_slang(self, slang_id: str) -> None:
         self.api.rest("DELETE", "slangs", params={"id": f"eq.{slang_id}"})
+
+    def record_view(self, slang_id: str, viewer_key: str, window_seconds: int | None) -> tuple[int, bool]:
+        # One database call: checks the window, records the view and adds 1, under a lock.
+        rows = self.api.rest(
+            "POST",
+            "rpc/record_slang_view",
+            body={"p_slang_id": slang_id, "p_viewer_key": viewer_key, "p_window_seconds": window_seconds},
+        )
+        row = rows[0] if isinstance(rows, list) else rows
+        return int(row["views"] or 0), bool(row["counted"])
 
     def list_categories(self) -> list[str]:
         rows = self.api.rest("GET", "categories", params={"select": "name", "order": "name.asc"}) or []
