@@ -741,3 +741,29 @@ Remaining slots: Archive Above Results Grid, Archive Below Results Grid, Archive
 - `npm run build` was not run.
 - Physical-device checks were not run.
 - The branch name says "Remove-Selected-Adslot" but the ticket is the sticky side ad.
+
+## GA-26 — Implement Sign In with Google (revision: show Google account picker on sign-in)
+
+- Priority: Medium. Type: Revision. Role: Guest / Registered User.
+- Ticket branch: `fix/GA-26-Show-Google-Account-Picker-On-Sign-In`. Base: `development` at `cffdcb9`.
+- Evidence: After logging out and clicking **Sign in with Google** again, Google silently signed back into the previously used account instead of showing the available Google accounts to choose from.
+
+### Implementation
+
+- Added `prompt=select_account` to the Supabase Google OAuth authorize URL in `GET /api/auth/google/config` (`backend/app/routers/auth.py`). Supabase forwards `prompt=select_account` to Google so the **"Choose an account"** picker is always shown when signing in, including right after logging out.
+- Added a regression test (`test_google_supabase_authorize_url_forces_account_picker`) in `backend/tests/test_auth_and_slangs.py` confirming `provider=google` and `prompt=select_account` are present in the returned `authorizeUrl`.
+
+### Files changed
+
+- `backend/app/routers/auth.py` appends `prompt=select_account` to the Supabase Google OAuth query parameters.
+- `backend/tests/test_auth_and_slangs.py` verifies `prompt=select_account` is included in the generated Supabase Google OAuth URL.
+- `docs/context-file-tickets.md` records the revision and verification.
+
+### Verification
+
+- `py -3.12 -m pytest -q` passed (all backend tests including the new `prompt=select_account` test).
+- No frontend, database, or dependency changes.
+
+### Pending
+
+- Verify live in a regular browser with multiple signed-in Google accounts after logout.

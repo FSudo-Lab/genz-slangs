@@ -181,7 +181,7 @@ def google_config(
     if supabase_enabled(settings):
         api = get_supabase_api()
         safe_redirect = _safe_redirect_url(redirect_to, settings)
-        query = urlencode({"provider": "google", "redirect_to": safe_redirect})
+        query = urlencode({"provider": "google", "redirect_to": safe_redirect, "prompt": "select_account"})
         return GoogleConfigResponse(mode="supabase", authorize_url=f"{api.base}/auth/v1/authorize?{query}")
     return GoogleConfigResponse(mode="local", authorize_url=None)
 

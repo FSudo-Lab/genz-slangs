@@ -167,3 +167,20 @@ def test_google_signin_registers_new_user_and_reuses_existing_without_duplicate(
     assert repeat_body["user"]["id"] == new_body["user"]["id"]
     assert repeat_body["isNewUser"] is False
     assert len(client.get("/api/users").json()) == len(existing_before) + 1
+
+
+def test_google_supabase_authorize_url_forces_account_picker(client: TestClient, monkeypatch) -> None:
+    from app.routers import auth as auth_router
+
+    class _FakeApi:
+        base = "https://example.supabase.co"
+
+    monkeypatch.setattr(auth_router, "supabase_enabled", lambda _settings: True)
+    monkeypatch.setattr(auth_router, "get_supabase_api", lambda: _FakeApi())
+
+    resp = client.get("/api/auth/google/config", params={"redirect_to": "http://localhost:3000/auth/callback"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["mode"] == "supabase"
+    assert "provider=google" in body["authorizeUrl"]
+    assert "prompt=select_account" in body["authorizeUrl"]
