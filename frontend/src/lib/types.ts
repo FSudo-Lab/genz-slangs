@@ -131,6 +131,77 @@ export interface QuizLeaderboard {
   myRank: number | null;
 }
 
+/* ---------- GA-38 Slang Spelling Bee (online, part of the quiz) ---------- */
+export type BeeCharacter = "fox" | "bot" | "cat" | "frog" | "ghost" | "blob";
+export type BeeDifficulty = "easy" | "normal" | "hard" | "mixed";
+export type BeeStatus = "lobby" | "playing" | "finished" | "closed";
+
+export interface BeePlayer {
+  id: string;
+  username: string;
+  character: BeeCharacter;
+  score: number;
+  left: boolean;
+  host: boolean;
+  /** Set by the API when the game finishes: top score among players who stayed (a player left alone wins). */
+  winner: boolean;
+}
+
+/** A turn. `word`, `answer` and the result are filled only once the turn is over. */
+export interface BeeTurn {
+  index: number;
+  round: number;
+  playerId: string;
+  meaning: string;
+  example: string | null;
+  /** The word's shape: `_` per letter, other characters kept, hinted letters shown. */
+  pattern: string;
+  hints: number;
+  maxHints: number;
+  startedAt: string | null;
+  deadline: string | null;
+  ended: boolean;
+  word: string | null;
+  slug: string | null;
+  answer: string | null;
+  correct: boolean | null;
+  points: number | null;
+  timedOut: boolean;
+  skipped: boolean;
+}
+
+export interface BeeRoom {
+  code: string;
+  status: BeeStatus;
+  hostId: string;
+  rounds: number;
+  difficulty: BeeDifficulty;
+  players: BeePlayer[];
+  totalTurns: number;
+  turnSeconds: number;
+  current: number;
+  turn: BeeTurn | null;
+  played: BeeTurn[];
+  version: number;
+  serverNow: string;
+  nextCode: string | null;
+}
+
+export type BeeMove = "join" | "character" | "settings" | "start" | "hint" | "answer" | "leave" | "again";
+
+export interface BeeLeaderRow {
+  user: { id: string; username: string };
+  points: number;
+  wins: number;
+  games: number;
+}
+
+export interface BeeLeaderboard {
+  top: BeeLeaderRow[];
+  me: BeeLeaderRow | null;
+  myRank: number | null;
+}
+
 export interface Result {
   ok: boolean;
   error?: string;

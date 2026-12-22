@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import BeeCharacter from "@/components/BeeCharacter";
 import BusyLabel from "@/components/BusyLabel";
 import Guard from "@/components/Guard";
 import { ApiError } from "@/lib/api";
@@ -285,6 +286,23 @@ function Quiz() {
             Quiz leaderboard
           </Link>
         </div>
+
+        <section className="bee-promo" aria-labelledby="bee-promo-title">
+          <span className="bee-promo__chars" aria-hidden="true">
+            <BeeCharacter id="fox" size={44} />
+            <BeeCharacter id="frog" size={44} />
+            <BeeCharacter id="ghost" size={44} />
+          </span>
+          <div>
+            <span className="kicker">With friends</span>
+            <h2 id="bee-promo-title">Spelling Bee</h2>
+            <p>Open a room, invite 1 to 3 friends, and take turns spelling slang against the clock.</p>
+          </div>
+          <Link href="/quiz/bee" className="btn btn-ink">
+            Play Spelling Bee
+          </Link>
+        </section>
+
         <History rounds={history} opening={opening} onOpen={openRound} />
       </div>
     );

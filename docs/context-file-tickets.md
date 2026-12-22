@@ -827,4 +827,62 @@ Remaining slots: Archive Above Results Grid, Archive Below Results Grid, Archive
 
 ### Pending
 
-- The existing Most viewed / Most published leaderboard sends each user's email (`UserPublic`); the quiz board does not. Not changed here.
+- The existing Most viewed / Most published leaderboard sends each user's email (`UserPublic`); the quiz and Spelling Bee boards do not. Not changed here.
+- Run `database/migrations/013_spelling_bee.sql` in Supabase before using Spelling Bee there (see below).
+
+### Spelling Bee with friends (added to GA-38)
+
+- Asked after the quiz was done, as part of the same ticket: a multiplayer spelling game with characters, turns (player 1, then 2, then 3) and the higher score wins. Decisions: online (each player on their own device), logged-in players only, scores on a leaderboard. Committed the quiz first as a checkpoint (`5a7ead4`), then built this on the same branch.
+- Decisions taken by default (the user didn't pick; easy to change): a separate fourth "Spelling Bee" tab on Top 10. First built with clues only, no audio; read-aloud was added after review (below).
+- **How it syncs:** no new package. Each browser asks `GET /api/bee/rooms/{code}` about once a second during a game (1.5 s in the lobby, 3 s on results, 4 s in a hidden tab). The server is the only clock: each turn has `startedAt` and `deadline`, and the response carries `serverNow` so the browser's timer matches. Every change is a compare-and-set on the room's `version` (plus a lock), so two players acting at once can't overwrite each other.
+- **Rooms (API, `/api/bee`, all logged in only):**
+  - `POST /rooms` opens a lobby with a 6-character code (no I, O, 0 or 1) and the creator as host. `POST /rooms/{code}/join` (2–4 players, character not taken), `/character`, `/settings` (host: 3 or 5 rounds; mixed, easy ≤5, normal 6–9, hard ≥10 letters), `/start` (host, 2+ players), `/hint`, `/answer`, `/leave`, `/again`. Codes are case-insensitive; an unknown code is 404.
+  - **Start:** every turn gets a different APPROVED word; words that fit the difficulty come first, others fill in if there aren't enough. Turns go player 1, 2, 3… each round. The first turn starts after 3 s.
+  - **A turn:** 40 s. Everyone sees the meaning and the example with the word blanked out (also blanked in the meaning) and one box per letter. Only that player can answer (403 for others; 409 for a turn that's over or hasn't started). Spelling ignores case, spaces, hyphens and apostrophes. Right: 10 + speed bonus (1 to 5, by time left) − 3 per hint, never below 0. Wrong or out of time: 0. Hints show the first letter, then the last (fewer for very short words). After each turn the word is shown to everyone for 4 s, then the next player's turn starts.
+  - **Nobody waits forever:** a turn whose time ran out, or whose player left, is ended the next time anyone reads the room. A lobby nobody touches for 30 minutes closes (410 on join). If the host leaves, the next player becomes host.
+  - **Play again:** the first player to ask opens one new lobby with the same settings and their character; the old room points to it (`nextCode`), and the others get "Join the next game →", keeping their character if it's free.
+  - **Leaderboard:** `GET /api/bee/leaderboard` (public): Top 10 by total points over finished games with 2+ players, then more wins, then fewer games; a win is the top score of a game (ties all win), above 0. Admins are left out; rows carry id and username only. Limit: someone could play against a second account of their own.
+- **Pages:**
+  - `/quiz`: a "Spelling Bee · With friends" box under the quiz buttons.
+  - `/quiz/bee`: scoring rules, "Start a room" (character, rounds, word length, "Open a room") and "Join a friend" (code box).
+  - `/quiz/bee/<CODE>`: lobby (big code, "Copy invite link", four player slots, character picker with taken ones disabled, host settings and "Start the game", "Leave room"), game (scoreboard with the current player's character bobbing, timer bar and seconds turning accent under 10 s, letter boxes, clues, answer box with "Spell it" and "Hint (−3)", "Leave game" asks for a second tap), reveal between turns (result, the word, "Next up" with countdown), results (ranking with a crown for the winner, every word with who spelled what, "Play again" or "Join the next game", "Leaderboard"). Guests get "Log in to play".
+  - Six original line-drawn characters (fox, bot, cat, frog, ghost, blob) in `components/BeeCharacter.tsx`, ink on paper, no new colors.
+  - Top 10: fourth tab "Spelling Bee" (shown as "Bee" under 600 px so four fit at 375), opened by `/leaderboard?tab=bee`; points with "N wins, N games".
+
+#### Read-aloud (added after review)
+
+- Asked: when it's your turn the system says "Spell …", a speaker button says the word again, and "Use in a sentence" reads it in a sentence.
+- Choice (the user picked it over a paid server text-to-speech service): the browser's own text-to-speech (Web Speech API), free and without a key. Trade-off accepted: the word has to reach the speaking player's browser, so that player could read it in DevTools; English voices may also say Filipino slang (Charot, Petmalu) oddly.
+- `GET /api/bee/rooms/{code}/say?turn=N` returns `{word, sentence}` (the example, or the meaning if there is none) only to the player whose turn it is, only once the turn has started and before it ends (403 for other players, 409 before or after, 401 for guests). Spectators never get the word before the reveal.
+- On your turn the page fetches it once, says "Spell: <word>." (a bit slower than normal), and shows "Hear the word" (speaker icon) and "Use in a sentence"; both put the cursor back in the answer box. Speech stops when the turn ends. If the browser has no speech, it says so and the clues still work. A browser may block the first automatic "Spell …" after a page reload until the player taps something; the buttons always work.
+- Files: `frontend/src/lib/speech.ts` (new), `frontend/src/app/quiz/bee/[code]/page.tsx`, `frontend/src/lib/store.tsx` (`getBeeSay`), `frontend/src/app/globals.css`, `backend/app/routers/bee.py`, `backend/app/services/bee_service.py`, `backend/app/schemas/bee.py` (`BeeSayResponse`), `backend/tests/test_bee.py` (+1 test).
+- Checked: `pytest` 41 passed; `tsc` passed; in two browsers (speech recorded instead of played) the player on turn heard "Spell: Slay.", then "Slay" and the example from the buttons, the watching player heard nothing, and on the next turn the other player heard "Spell: Rizz.". 300 generated games used all 34 seed words as the first word.
+
+#### Last player standing wins (added after review)
+
+- Reported: when the other players left mid-game, the game kept going with their turns skipped. Asked: the player left alone should win right away.
+- Now when a player leaves a game and only one player is still in, the game ends at once: turns already played are kept, unanswered and unplayed turns are dropped (their words never reach anyone), and that player wins, whatever the scores.
+- Winners are decided by the API when a game finishes and stored on each player (`winner`): the top score among players who stayed to the end (ties all win). Players who left can't win. A game nobody left with 0 points for everyone has no winner. The leaderboard counts these marks (`bee_totals()` was updated in `013_spelling_bee.sql`, so it has to be run again).
+- Results page: winners first, then players still in, then players who left (marked "Left"); "Everyone else left, so the last player standing takes the win." when that happened; "Every word" is hidden when no turn was played.
+- Also checked: Microsoft Edge showed no "Hear the word" / "Use in a sentence" buttons and no "can't read aloud" note either, which means that tab was still running the page from before read-aloud was added (Edge supports the Web Speech API). A hard refresh (Ctrl+F5) loads the new page.
+- Checked: `pytest` 42 passed (new test: one of three leaves, the game goes on; the second leaves, the game ends, migs wins with fewer points than kyla who left, unplayed turns hidden, answering afterwards 409, leaderboard wins follow); `tsc` passed; in two browsers, migs pressed "Leave game" twice and kyla's screen changed by itself to "You win!" with the last-player-standing line and a crown.
+
+#### Files changed (Spelling Bee)
+
+- `backend/app/schemas/bee.py`, `backend/app/services/bee_service.py`, `backend/app/routers/bee.py` (new); `backend/app/main.py` (router).
+- `backend/app/repositories/base.py`, `local_store.py` (`beeRooms`, cleared on demo reset), `supabase_store.py`: `add_bee_room`, `get_bee_room`, `save_bee_room` (compare-and-set on `version`), `bee_totals`.
+- `backend/tests/test_bee.py` (new): 6 tests.
+- `database/migrations/013_spelling_bee.sql` (new): `bee_rooms` (RLS on, no policies) and `bee_totals()` (service role only). `database/README.md` lists it.
+- `frontend/src/app/quiz/bee/page.tsx`, `frontend/src/app/quiz/bee/[code]/page.tsx`, `frontend/src/components/BeeCharacter.tsx` (new); `frontend/src/app/quiz/page.tsx` (Spelling Bee box), `frontend/src/app/leaderboard/page.tsx` (fourth tab), `frontend/src/lib/store.tsx` (`createBeeRoom`, `getBeeRoom`, `beeMove`, `loadBeeLeaderboard`), `frontend/src/lib/types.ts`, `frontend/src/app/globals.css` (Spelling Bee styles, four-tab bar).
+- `AGENTS.md` (Spelling Bee rules and leaderboard).
+
+#### Verification (Spelling Bee)
+
+- `python -m pytest -q`: 40 passed (6 new, with a fake clock: spelling and letter boxes; guests blocked; lobby rules (2 to start, host only, taken character, full at 4, host hand-over, 30-minute close, lowercase code, 404); different word every turn, turn order, word hidden even in the clues, not-your-turn 403, hint cost, 10 + 4 speed − 3 hint, late and early answers refused, time-outs end on read; a player leaving skips their turns, game finishes and the leaderboard leaves out the admin and emails; "Play again" gives everyone one new room and a 0–0 game has no winner).
+- `npx tsc --noEmit` passed.
+- Browser, two players in separate browser contexts against a local in-memory API (port 8001): kyla.exe (1280) opened a room; migs_codes (375) joined by lowercase code with Cat and showed up in kyla's lobby within a poll; start, "Get ready", kyla's turn with the hint showing the first letter, a wrong answer revealed the word to both; the other five turns alternated between the two; both saw the results; migs pressed "Play again" and kyla got "Join the next game" with Fox kept; the Spelling Bee tab listed them. Guest gate, unknown code and no horizontal scroll at 375 checked.
+- Not yet tried against Supabase: needs `013_spelling_bee.sql` first.
+
+#### Database changes (Spelling Bee)
+
+- `database/migrations/013_spelling_bee.sql` must be run in Supabase. Without it the Spelling Bee endpoints return 500 on the Supabase backend. It was run once, then changed (`bee_totals()` now counts the stored winners), so it has to be run again; it is safe to run again.

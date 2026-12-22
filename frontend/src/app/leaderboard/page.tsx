@@ -5,9 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import AdSlot from "@/components/AdSlot";
 import { LeaderboardContentSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
-import type { QuizLeaderboard } from "@/lib/types";
+import type { BeeLeaderboard, QuizLeaderboard } from "@/lib/types";
 
-type Tab = 0 | 1 | 2;
+type Tab = 0 | 1 | 2 | 3;
 
 /** One board row, whatever the tab: who, the ranked number, and a short detail line. */
 interface BoardRow {
@@ -19,31 +19,34 @@ interface BoardRow {
 const pct = (right: number, total: number) => (total ? Math.round((right / total) * 100) : 0);
 
 export default function LeaderboardPage() {
-  const { ready, leaders, currentUser, loadQuizLeaderboard } = useStore();
+  const { ready, leaders, currentUser, loadQuizLeaderboard, loadBeeLeaderboard } = useStore();
   const [tab, setTab] = useState<Tab>(0);
   const [quiz, setQuiz] = useState<QuizLeaderboard | null>(null);
-  const [quizFailed, setQuizFailed] = useState(false);
+  const [bee, setBee] = useState<BeeLeaderboard | null>(null);
+  const [gameFailed, setGameFailed] = useState(false);
 
   useEffect(() => {
     if (window.self !== window.top) document.body.classList.add("in-iframe");
-    // /leaderboard?tab=quiz opens the Quiz tab (linked from the quiz page).
-    if (new URLSearchParams(window.location.search).get("tab") === "quiz") setTab(2);
+    // /leaderboard?tab=quiz opens the Quiz tab and ?tab=bee the Spelling Bee tab (linked from the games).
+    const wanted = new URLSearchParams(window.location.search).get("tab");
+    if (wanted === "quiz") setTab(2);
+    if (wanted === "bee") setTab(3);
     return () => document.body.classList.remove("in-iframe");
   }, []);
 
-  // GA-38: the quiz board comes from the API when its tab is open, and again after logging in or out.
+  // GA-38: the quiz and Spelling Bee boards come from the API when their tab is open, and again after
+  // logging in or out.
   const viewerId = currentUser?.id ?? null;
   useEffect(() => {
-    if (tab !== 2) return;
+    if (tab < 2) return;
     let live = true;
-    setQuizFailed(false);
-    loadQuizLeaderboard()
-      .then((board) => live && setQuiz(board))
-      .catch(() => live && setQuizFailed(true));
+    setGameFailed(false);
+    const load = tab === 2 ? loadQuizLeaderboard().then((b) => live && setQuiz(b)) : loadBeeLeaderboard().then((b) => live && setBee(b));
+    load.catch(() => live && setGameFailed(true));
     return () => {
       live = false;
     };
-  }, [tab, viewerId, loadQuizLeaderboard]);
+  }, [tab, viewerId, loadQuizLeaderboard, loadBeeLeaderboard]);
 
   const contributors = useMemo<BoardRow[]>(
     () =>
@@ -64,26 +67,36 @@ export default function LeaderboardPage() {
     sub: `${pct(r.score, r.answered)}% right, ${r.rounds} ${r.rounds === 1 ? "round" : "rounds"}`,
   });
 
-  const sorted = tab === 2 ? (quiz?.top ?? []).map(quizRow) : contributors;
-  const boardReady = tab === 2 ? quiz !== null || quizFailed : ready;
+  const beeRow = (r: BeeLeaderboard["top"][number]): BoardRow => ({
+    user: r.user,
+    score: r.points,
+    sub: `${r.wins} ${r.wins === 1 ? "win" : "wins"}, ${r.games} ${r.games === 1 ? "game" : "games"}`,
+  });
+
+  const game = tab === 2 ? quiz : tab === 3 ? bee : null;
+  const sorted = tab === 2 ? (quiz?.top ?? []).map(quizRow) : tab === 3 ? (bee?.top ?? []).map(beeRow) : contributors;
+  const boardReady = tab >= 2 ? game !== null || gameFailed : ready;
   const rows = sorted.slice(0, 10);
-  const unit = tab === 0 ? "views" : tab === 1 ? "published words" : "correct answers";
+  const unit = tab === 0 ? "views" : tab === 1 ? "published words" : tab === 2 ? "correct answers" : "points";
+  const gameName = tab === 2 ? "quiz" : "Spelling Bee";
+  const gameHref = tab === 2 ? "/quiz" : "/quiz/bee";
   const podium = rows.slice(0, 3);
   const rest = rows.slice(3);
 
-  // The quiz board only sends the Top 10, so the API gives the player's own rank separately.
+  // The game boards only send the Top 10, so the API gives the player's own rank separately.
   const myIndex =
-    tab === 2 ? (quiz?.myRank ?? 0) - 1 : currentUser ? sorted.findIndex((r) => r.user.id === currentUser.id) : -1;
-  const me = tab === 2 ? (quiz?.me ? quizRow(quiz.me) : null) : myIndex >= 0 ? sorted[myIndex] : null;
+    tab >= 2 ? (game?.myRank ?? 0) - 1 : currentUser ? sorted.findIndex((r) => r.user.id === currentUser.id) : -1;
+  const me =
+    tab === 2 ? (quiz?.me ? quizRow(quiz.me) : null) : tab === 3 ? (bee?.me ? beeRow(bee.me) : null) : myIndex >= 0 ? sorted[myIndex] : null;
 
   return (
     <div className="container section" style={{ paddingTop: 20 }}>
       <h1 className="page-title">Top 10</h1>
       <p className="lead" style={{ marginBottom: 28 }}>
-        Most viewed counts every view on your published words. Most published counts how many of your words made it into the archive. Pending and rejected words don&apos;t count. Quiz counts every right answer in the slang quiz.
+        Most viewed counts every view on your published words. Most published counts how many of your words made it into the archive. Pending and rejected words don&apos;t count. Quiz counts every right answer in the slang quiz, and Spelling Bee every point from games with friends.
       </p>
 
-      <div className="tabs tabs-3" data-i={tab} role="tablist">
+      <div className="tabs tabs-4" data-i={tab} role="tablist">
         <span className="tab-pill" />
         <button role="tab" aria-selected={tab === 0} className="tab" onClick={() => setTab(0)}>
           Most viewed
@@ -93,6 +106,10 @@ export default function LeaderboardPage() {
         </button>
         <button role="tab" aria-selected={tab === 2} className="tab" onClick={() => setTab(2)}>
           Quiz
+        </button>
+        <button role="tab" aria-selected={tab === 3} className="tab" onClick={() => setTab(3)}>
+          <span className="tab-long">Spelling Bee</span>
+          <span className="tab-short" aria-hidden="true">Bee</span>
         </button>
       </div>
 
@@ -105,11 +122,13 @@ export default function LeaderboardPage() {
                 You have {me.score.toLocaleString()} {unit}. {myIndex < 10 ? "You're in the Top 10." : `Keep going to break into the Top 10.`}
               </span>
             </>
-          ) : tab === 2 ? (
+          ) : tab >= 2 ? (
             <>
-              <span>You aren&apos;t ranked yet. Answer a quiz question to join the board.</span>
-              <Link href="/quiz" className="btn btn-ink btn-sm">
-                Play the quiz
+              <span>
+                You aren&apos;t ranked yet. {tab === 2 ? "Answer a quiz question" : "Finish a Spelling Bee game with friends"} to join the board.
+              </span>
+              <Link href={gameHref} className="btn btn-ink btn-sm">
+                Play {gameName}
               </Link>
             </>
           ) : (
@@ -129,17 +148,17 @@ export default function LeaderboardPage() {
 
       {!boardReady ? (
         <LeaderboardContentSkeleton />
-      ) : tab === 2 && quizFailed ? (
+      ) : tab >= 2 && gameFailed ? (
         <div className="empty">
-          <h2>Couldn&apos;t load the quiz board</h2>
+          <h2>Couldn&apos;t load the {gameName} board</h2>
           <p>Check your connection and open the tab again.</p>
         </div>
-      ) : rows.length === 0 && tab === 2 ? (
+      ) : rows.length === 0 && tab >= 2 ? (
         <div className="empty">
-          <h2>No quiz players yet</h2>
+          <h2>No {gameName} players yet</h2>
           <p style={{ marginBottom: 20 }}>Be the first on the board.</p>
-          <Link href="/quiz" className="btn btn-primary">
-            Play the quiz
+          <Link href={gameHref} className="btn btn-primary">
+            Play {gameName}
           </Link>
         </div>
       ) : rows.length === 0 ? (

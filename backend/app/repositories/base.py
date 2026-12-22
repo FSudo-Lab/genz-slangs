@@ -6,6 +6,7 @@ When Supabase/PostgreSQL is ready, implement SupabaseRepository against this int
 
 from typing import Protocol
 from app.schemas import Ad, AdsStateResponse, AppNotification, Slang, UserInDB
+from app.schemas.bee import BeeRoom, BeeTotals
 from app.schemas.quiz import QuizRound, QuizTotals
 
 
@@ -57,6 +58,19 @@ class DataRepository(Protocol):
         ...
     def quiz_totals(self) -> list[QuizTotals]:
         """Each user's summed score, answers and finished rounds."""
+        ...
+
+    # Spelling Bee (GA-38)
+    def add_bee_room(self, room: BeeRoom) -> bool:
+        """Save a new room. Returns False when its code is already taken."""
+        ...
+    def get_bee_room(self, code: str) -> BeeRoom | None: ...
+    def save_bee_room(self, room: BeeRoom, expected_version: int) -> bool:
+        """Save the room only if its stored version is still `expected_version` (nobody changed it
+        since it was read). Returns False otherwise."""
+        ...
+    def bee_totals(self) -> list[BeeTotals]:
+        """Each user's points, wins and games over finished games with 2+ players."""
         ...
 
     # Ads

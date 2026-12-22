@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from app.core.supabase_api import SupabaseApi, SupabaseError
 from app.core.utils import now_iso
 from app.schemas import Ad, AdCreative, AdMedia, AdsStateResponse, AppNotification, Slang, UserInDB
+from app.schemas.bee import BeePlayerRecord, BeeRoom, BeeTotals, BeeTurnRecord
 from app.schemas.quiz import QuizQuestionRecord, QuizRound, QuizTotals
 
 
@@ -35,6 +36,7 @@ class SupabaseRepository:
         self.api.rest("DELETE", "slang_relations", params={"slang_id": "not.is.null"})
         self.api.rest("DELETE", "notifications", params={"id": "not.is.null"})
         self.api.rest("DELETE", "quiz_rounds", params={"id": "not.is.null"})
+        self.api.rest("DELETE", "bee_rooms", params={"code": "not.is.null"})
         self.api.rest("DELETE", "slangs", params={"id": "not.is.null"})
         self.api.rest("DELETE", "ad_placements", params={"id": "not.is.null"})
         self.api.rest("DELETE", "ad_creatives", params={"id": "not.is.null"})
@@ -205,6 +207,69 @@ class SupabaseRepository:
             created_at=_iso(row.get("created_at")) or now_iso(),
             finished_at=_iso(row.get("finished_at")),
         )
+
+    # Spelling Bee (GA-38)
+    def _bee_body(self, room: BeeRoom) -> dict:
+        return {
+            "host_id": room.host_id,
+            "status": room.status,
+            "rounds": room.rounds,
+            "difficulty": room.difficulty,
+            "players": [p.model_dump(by_alias=True) for p in room.players],
+            "turns": [t.model_dump(by_alias=True) for t in room.turns],
+            "current": room.current,
+            "version": room.version,
+            "updated_at": room.updated_at,
+            "finished_at": room.finished_at,
+            "next_code": room.next_code,
+        }
+
+    def add_bee_room(self, room: BeeRoom) -> bool:
+        try:
+            rows = self.api.rest("POST", "bee_rooms", body={"code": room.code, "created_at": room.created_at, **self._bee_body(room)}) or []
+        except SupabaseError as exc:
+            if exc.status_code == 409:  # the code is taken
+                return False
+            raise
+        return bool(rows)
+
+    def get_bee_room(self, code: str) -> BeeRoom | None:
+        rows = self.api.rest("GET", "bee_rooms", params={"select": "*", "code": f"eq.{code}"}) or []
+        if not rows:
+            return None
+        row = rows[0]
+        return BeeRoom(
+            code=row["code"],
+            host_id=str(row["host_id"]),
+            status=row["status"],
+            rounds=int(row["rounds"]),
+            difficulty=row["difficulty"],
+            players=[BeePlayerRecord.model_validate(p) for p in row.get("players") or []],
+            turns=[BeeTurnRecord.model_validate(t) for t in row.get("turns") or []],
+            current=int(row.get("current") or 0),
+            version=int(row.get("version") or 0),
+            created_at=_iso(row.get("created_at")) or now_iso(),
+            updated_at=_iso(row.get("updated_at")) or now_iso(),
+            finished_at=_iso(row.get("finished_at")),
+            next_code=row.get("next_code"),
+        )
+
+    def save_bee_room(self, room: BeeRoom, expected_version: int) -> bool:
+        # The version filter makes this a compare-and-set: if someone else saved first, no row matches.
+        rows = self.api.rest(
+            "PATCH",
+            "bee_rooms",
+            params={"code": f"eq.{room.code}", "version": f"eq.{expected_version}"},
+            body=self._bee_body(room),
+        ) or []
+        return bool(rows)
+
+    def bee_totals(self) -> list[BeeTotals]:
+        rows = self.api.rest("POST", "rpc/bee_totals", body={}) or []
+        return [
+            BeeTotals(user_id=str(r["user_id"]), points=int(r["points"]), wins=int(r["wins"]), games=int(r["games"]))
+            for r in rows
+        ]
 
     def list_categories(self) -> list[str]:
         rows = self.api.rest("GET", "categories", params={"select": "name", "order": "name.asc"}) or []

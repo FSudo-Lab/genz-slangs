@@ -5,8 +5,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from app.schemas import CATEGORIES, Ad, AdsStateResponse, AppNotification, Slang, UserInDB
+from app.schemas.bee import BeeRoom, BeeTotals
 from app.schemas.quiz import QuizRound, QuizTotals
 from app.seed import build_seed_slangs, build_seed_users
+from app.services.bee_service import totals_from_rooms
 from app.services.quiz_service import totals_from_rounds
 
 
@@ -22,6 +24,7 @@ class LocalJsonRepository:
         # GA-33: counted views, {slangId, viewerKey, viewedAt}.
         self._views: list[dict] = []
         self._quiz_rounds: list[QuizRound] = []
+        self._bee_rooms: list[BeeRoom] = []
         self._ads: list[Ad] = []
         self._published_ads: list[Ad] = []
         self._ad_placements: dict[str, list[str]] = {}
@@ -39,6 +42,7 @@ class LocalJsonRepository:
                     self._notifications = [AppNotification.model_validate(n) for n in raw.get("notifications", [])]
                     self._views = [dict(v) for v in raw.get("slangViews", [])]
                     self._quiz_rounds = [QuizRound.model_validate(q) for q in raw.get("quizRounds", [])]
+                    self._bee_rooms = [BeeRoom.model_validate(r) for r in raw.get("beeRooms", [])]
                     self._ads = [Ad.model_validate(a) for a in raw.get("ads", [])]
                     self._published_ads = [Ad.model_validate(a) for a in raw.get("publishedAds", [])]
                     self._ad_placements = {k: list(v) for k, v in raw.get("adPlacements", {}).items()}
@@ -60,6 +64,7 @@ class LocalJsonRepository:
             "notifications": [n.model_dump(by_alias=True) for n in self._notifications],
             "slangViews": self._views,
             "quizRounds": [q.model_dump(by_alias=True) for q in self._quiz_rounds],
+            "beeRooms": [r.model_dump(by_alias=True) for r in self._bee_rooms],
             "ads": [a.model_dump(by_alias=True) for a in self._ads],
             "publishedAds": [a.model_dump(by_alias=True) for a in self._published_ads],
             "adPlacements": self._ad_placements,
@@ -78,6 +83,7 @@ class LocalJsonRepository:
             self._notifications = []
             self._views = []
             self._quiz_rounds = []
+            self._bee_rooms = []
             self._ads = []
             self._published_ads = []
             self._ad_placements = {}
@@ -279,6 +285,35 @@ class LocalJsonRepository:
     def quiz_totals(self) -> list[QuizTotals]:
         with self._lock:
             return totals_from_rounds(self._quiz_rounds)
+
+    # Spelling Bee (GA-38)
+    def add_bee_room(self, room: BeeRoom) -> bool:
+        with self._lock:
+            if any(r.code == room.code for r in self._bee_rooms):
+                return False
+            self._bee_rooms.append(room.model_copy(deep=True))
+            self._persist()
+            return True
+
+    def get_bee_room(self, code: str) -> BeeRoom | None:
+        with self._lock:
+            found = next((r for r in self._bee_rooms if r.code == code), None)
+            return found.model_copy(deep=True) if found else None
+
+    def save_bee_room(self, room: BeeRoom, expected_version: int) -> bool:
+        with self._lock:
+            for idx, item in enumerate(self._bee_rooms):
+                if item.code == room.code:
+                    if item.version != expected_version:
+                        return False
+                    self._bee_rooms[idx] = room.model_copy(deep=True)
+                    self._persist()
+                    return True
+            return False
+
+    def bee_totals(self) -> list[BeeTotals]:
+        with self._lock:
+            return totals_from_rooms(self._bee_rooms)
 
     # Ads
     def get_ads_state(self) -> AdsStateResponse:
