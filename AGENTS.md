@@ -12,6 +12,7 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 - Submission lifecycle: `pending → approved | rejected`. Rejected → user edits → `pending` again.
 - Only `approved` slang is public, searchable, viewable, and counted in leaderboards.
 - Duplicate check: a word cannot be submitted if the same slug is already `approved` or `pending`.
+- Part of speech and pronunciation (GA-39): both optional on Add Slang (dropdown: Noun, Verb, Adjective, Adverb, Interjection, Phrase; pronunciation up to 60 characters, as the author writes it). Admins see them in the Review Queue and edit them there ("Edit" opens the full form for a waiting word; it stays waiting) and in the Word Library. A word can't be approved without both: the API answers 400 ("Add the part of speech and pronunciation before approving.") and the Review Queue's Approve shows a modal listing what's missing, with "Edit details". Shown under the word on its page as "noun · RIZ", only when given.
 
 ## Notifications (registered users)
 - Users get an in-app notification (bell in the navbar, unread badge) when their submission is received, approved, or rejected. A rejection notification includes the admin's reason.

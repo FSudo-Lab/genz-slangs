@@ -46,6 +46,8 @@ def test_reject_requires_reason_then_author_can_resubmit_and_admin_approves(clie
             "example": "He took half my fries, classic fanum tax.",
             "origin": "Kai Cenat & Fanum streams",
             "category": "Internet",
+            "partOfSpeech": "noun",
+            "pronunciation": "FAN-um tax",
         },
     )
     assert resub.status_code == 200

@@ -175,7 +175,7 @@ def update_published_slang(
     _admin: UserInDB = Depends(require_admin),
     repo: DataRepository = Depends(get_repo),
 ) -> Slang:
-    """Edit a slang entry in the Word Library without changing its review status."""
+    """Edit a slang entry (Word Library, or a waiting one in the Review Queue) without changing its review status."""
     target = repo.get_slang_by_id(slang_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That word no longer exists.")
@@ -188,6 +188,8 @@ def update_published_slang(
             "example": payload.example.strip(),
             "origin": payload.origin.strip(),
             "category": payload.category,
+            "part_of_speech": payload.part_of_speech,
+            "pronunciation": payload.pronunciation,
             "related_ids": clean_related_ids(repo, payload.related_ids, slang_id),
         }
     )

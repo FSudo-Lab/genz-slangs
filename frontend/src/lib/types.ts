@@ -25,6 +25,9 @@ export interface User {
   joinedAt: string; // ISO
 }
 
+/** GA-39: optional grammar label for a slang entry. */
+export type PartOfSpeech = "noun" | "verb" | "adjective" | "adverb" | "interjection" | "phrase";
+
 export interface Slang {
   id: string;
   slug: string;
@@ -33,6 +36,10 @@ export interface Slang {
   example: string;
   origin: string;
   category: Category;
+  /** GA-39: null or missing when the author left it out. */
+  partOfSpeech?: PartOfSpeech | null;
+  /** GA-39: how it sounds, as the author wrote it ("" when left out). */
+  pronunciation?: string;
   relatedIds?: string[];
   authorId: string;
   status: SlangStatus;
@@ -49,6 +56,8 @@ export interface SubmitInput {
   example: string;
   origin: string;
   category: Category;
+  partOfSpeech?: PartOfSpeech | null;
+  pronunciation?: string;
   relatedIds?: string[];
 }
 

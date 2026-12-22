@@ -5,6 +5,7 @@ import { useState } from "react";
 import Guard from "@/components/Guard";
 import { SubmitPageSkeleton } from "@/components/Skeletons";
 import SubmitForm from "@/components/SubmitForm";
+import WordSay from "@/components/WordSay";
 import { useStore } from "@/lib/store";
 import type { Slang, SubmitInput } from "@/lib/types";
 
@@ -48,6 +49,7 @@ export default function SubmitPage() {
               <div className="card preview" style={{ cursor: "default" }}>
                 <span className={`tag ${draft.category}`}>{draft.category}</span>
                 <h3 className={draft.word ? "" : "ghosty"}>{draft.word || "your word"}</h3>
+                <WordSay partOfSpeech={draft.partOfSpeech} pronunciation={draft.pronunciation} />
                 <p className={draft.meaning ? "" : "ghosty"} style={{ color: draft.meaning ? "var(--muted-ink)" : undefined }}>
                   {draft.meaning || "Your meaning shows up here as you type."}
                 </p>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import AdSlot from "@/components/AdSlot";
+import WordSay from "@/components/WordSay";
 import { WordDetailSkeleton } from "@/components/Skeletons";
 import { useStore } from "@/lib/store";
 import { formatNumber, timeAgo } from "@/lib/utils";
@@ -86,6 +87,7 @@ export default function WordPage() {
       <div className="word-hero">
         <span className={`tag ${slang.category}`}>{slang.category}</span>
         <h1 className="word-big">{slang.word}</h1>
+        <WordSay partOfSpeech={slang.partOfSpeech} pronunciation={slang.pronunciation} />
         <p className="meaning">{slang.meaning}</p>
         <div className="actions">
           <button className="btn btn-primary btn-sm" onClick={listen}>

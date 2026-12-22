@@ -10,7 +10,8 @@ import SubmitForm from "@/components/SubmitForm";
 import BusyLabel from "@/components/BusyLabel";
 import { useStore } from "@/lib/store";
 import { CATEGORY_MAX, CATEGORY_MIN, checkCategoryName } from "@/lib/categories";
-import { formatNumber, timeAgo } from "@/lib/utils";
+import { formatNumber, timeAgo, toSubmitInput } from "@/lib/utils";
+import WordSay from "@/components/WordSay";
 
 type Tab = "words" | "categories";
 
@@ -243,6 +244,7 @@ function Content() {
                     <h3>{s.word}</h3>
                     <span className="tag">{s.category}</span>
                   </div>
+                  <WordSay partOfSpeech={s.partOfSpeech} pronunciation={s.pronunciation} />
                   <p>{s.meaning}</p>
                   <p style={{ marginTop: 10, color: "var(--ink)" }}>
                     <b>Example: </b>“{s.example}”
@@ -388,7 +390,7 @@ function Content() {
               Changes go live right away. The word stays published.
             </p>
             <SubmitForm
-              initial={{ word: editing.word, meaning: editing.meaning, example: editing.example, origin: editing.origin, category: editing.category, relatedIds: editing.relatedIds ?? [] }}
+              initial={toSubmitInput(editing)}
               ignoreId={editing.id}
               submitLabel="Save changes"
               confirmTitle="Save changes?"

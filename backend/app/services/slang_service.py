@@ -115,6 +115,8 @@ def submit_slang(repo: DataRepository, user: UserInDB, data: SubmitInput) -> Sla
         example=data.example.strip(),
         origin=data.origin.strip(),
         category=data.category,
+        part_of_speech=data.part_of_speech,
+        pronunciation=data.pronunciation,
         related_ids=clean_related_ids(repo, data.related_ids),
         author_id=user.id,
         status="approved" if is_admin else "pending",
@@ -144,6 +146,8 @@ def resubmit_slang(repo: DataRepository, user: UserInDB, slang_id: str, data: Su
             "example": data.example.strip(),
             "origin": data.origin.strip(),
             "category": data.category,
+            "part_of_speech": data.part_of_speech,
+            "pronunciation": data.pronunciation,
             "related_ids": clean_related_ids(repo, data.related_ids, ignore_id=slang_id),
             "status": "pending",
             "created_at": now_iso(),
@@ -157,6 +161,16 @@ def resubmit_slang(repo: DataRepository, user: UserInDB, slang_id: str, data: Su
     return saved
 
 
+def missing_details(slang: Slang) -> list[str]:
+    """GA-39: what a word still needs before it can be approved (both are optional when submitting)."""
+    missing = []
+    if not slang.part_of_speech:
+        missing.append("part of speech")
+    if not slang.pronunciation.strip():
+        missing.append("pronunciation")
+    return missing
+
+
 def approve_slang(repo: DataRepository, admin: UserInDB, slang_id: str) -> Slang:
     """Approve a pending or rejected slang entry and notify its author."""
     target = repo.get_slang_by_id(slang_id)
@@ -164,6 +178,12 @@ def approve_slang(repo: DataRepository, admin: UserInDB, slang_id: str) -> Slang
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That word no longer exists.")
     if target.status == "approved":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That word is already approved.")
+    missing = missing_details(target)
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Add the {' and '.join(missing)} before approving.",
+        )
 
     validate_submission(
         repo,

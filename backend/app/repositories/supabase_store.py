@@ -440,6 +440,8 @@ class SupabaseRepository:
             "meaning": slang.meaning,
             "example": slang.example,
             "origin": slang.origin or "",
+            "part_of_speech": slang.part_of_speech,
+            "pronunciation": slang.pronunciation or "",
             "category_id": self._category_id(slang.category),
             "author_id": slang.author_id,
             "status": slang.status,
@@ -469,6 +471,8 @@ class SupabaseRepository:
             meaning=row["meaning"],
             example=row["example"],
             origin=row.get("origin") or "",
+            part_of_speech=row.get("part_of_speech"),
+            pronunciation=row.get("pronunciation") or "",
             category=name,  # type: ignore[arg-type]
             related_ids=related_ids or None,
             author_id=row["author_id"],
