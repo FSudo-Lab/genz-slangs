@@ -23,6 +23,8 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 - `/` is the landing page. Login and signup are NOT the entry point; they appear only when a guest tries to submit or taps "Log in".
 - `Guard` shows a "Log in to submit" gate for guests. It links to `/login?next=<path>` and `/signup?next=<path>`.
 - After auth, `AuthExperience` redirects to `next` (must start with `/`, never `//`, `/login` or `/signup`; default `/archive`). Guests who log in from `/submit` land back on `/submit`.
+- Logging out (after "Yes, log out") shows a short "Logging out…" screen, then always lands on Home (`/`), from any page, desktop or mobile. Home then shows "You have been logged out successfully." under the header; it stays until the user closes it, leaves Home or logs in again (no toast).
+- The footer shows only "© <year> Gen Archives" (no demo text or reset button).
 
 ## Leaderboards (Top 10, admins excluded)
 - **Most viewed:** sum of `views` across the user's APPROVED slang.

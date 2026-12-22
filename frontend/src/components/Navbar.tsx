@@ -13,15 +13,33 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { ready, currentUser, logout: storeLogout, pending } = useStore();
-  // Leaving a members-only page on logout would otherwise land on a gate; go home instead.
+  // Logging out shows a short "Logging out…" screen, then everyone lands on Home, whatever page they were on.
   const confirmLogout = () => {
     setLogoutConfirm(false);
-    storeLogout();
-    if (pathname.startsWith("/admin") || pathname.startsWith("/my-submissions")) router.replace("/");
+    setUserMenuOpen(false);
+    setOpen(false);
+    setLoggingOut(true);
+    window.setTimeout(() => {
+      storeLogout();
+      router.replace("/");
+    }, 900);
   };
   const [open, setOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  // A clear "logged out" message on Home. It stays until the user closes it, leaves Home or logs in again.
+  const [loggedOutNotice, setLoggedOutNotice] = useState(false);
+  // Home is showing and the user is gone: swap the logout screen for the message.
+  useEffect(() => {
+    if (loggingOut && !currentUser && pathname === "/") {
+      setLoggingOut(false);
+      setLoggedOutNotice(true);
+    }
+  }, [loggingOut, currentUser, pathname]);
+  useEffect(() => {
+    if (loggedOutNotice && (pathname !== "/" || currentUser)) setLoggedOutNotice(false);
+  }, [loggedOutNotice, pathname, currentUser]);
   const headerRef = useRef<HTMLElement | null>(null);
   const linksRef = useRef<HTMLElement | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +132,7 @@ export default function Navbar() {
   }, [open]);
 
   return (
+    <>
     <header className="nav" ref={headerRef}>
       {goingTo &&
         createPortal(
@@ -253,6 +272,18 @@ export default function Navbar() {
           document.body
         )}
 
+        {loggingOut && typeof document !== "undefined" && createPortal(
+          <div className="logout-screen" role="status" aria-live="polite">
+            <div className="logout-card">
+              <span className="logout-spinner" aria-hidden="true" />
+              <h3>Logging out…</h3>
+              <p>Taking you back to the home page.</p>
+              <span className="logout-bar" aria-hidden="true"><span /></span>
+            </div>
+          </div>,
+          document.body
+        )}
+
         {open && <div className="nav-backdrop" onClick={() => setOpen(false)} />}
 
         <div className={`nav-sheet ${open ? "open" : ""}`}>
@@ -296,5 +327,25 @@ export default function Navbar() {
       </div>
       </div>
     </header>
+    {loggedOutNotice && (
+      <div className="logout-notice" role="status" aria-live="polite">
+        <div className="container logout-notice-inner">
+          <span className="logout-notice-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="square">
+              <path d="m5 12 5 5 9-10" />
+            </svg>
+          </span>
+          <p>
+            <strong>You have been logged out successfully.</strong> Log in again any time to add slang.
+          </p>
+          <button type="button" className="logout-notice-close" aria-label="Close message" onClick={() => setLoggedOutNotice(false)}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="square" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    )}
+    </>
   );
 }
