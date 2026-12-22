@@ -10,10 +10,15 @@ import type { Role } from "@/lib/types";
 export default function Guard({
   role,
   fallback,
+  gateTitle = "Log in to submit",
+  gateText = "Browsing is open to everyone. You only need an account when you submit a word.",
   children,
 }: {
   role?: Role;
   fallback?: ReactNode;
+  /** Guest gate heading and text, for pages other than submitting. */
+  gateTitle?: string;
+  gateText?: string;
   children: ReactNode;
 }) {
   const { ready, currentUser } = useStore();
@@ -24,8 +29,8 @@ export default function Guard({
     return (
       <div className="container section">
         <div className="gate-card">
-          <h2 className="gate-title">Log in to submit</h2>
-          <p className="gate-sub">Browsing is open to everyone. You only need an account when you submit a word.</p>
+          <h2 className="gate-title">{gateTitle}</h2>
+          <p className="gate-sub">{gateText}</p>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <Link href="/login" className="btn btn-primary">Log in</Link>
             <Link href="/signup" className="btn btn-ghost">Create an account</Link>

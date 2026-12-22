@@ -73,6 +73,135 @@ export interface LeaderRow {
   approvedCount: number;
 }
 
+/* ---------- GA-38 slang quiz ---------- */
+export type QuizType = "meaning" | "word" | "blank";
+
+/** A quiz question. The answer fields are filled only after it has been answered. */
+export interface QuizQuestion {
+  index: number;
+  type: QuizType;
+  prompt: string;
+  choices: string[];
+  chosenIndex: number | null;
+  answerIndex: number | null;
+  correct: boolean | null;
+  word: string | null;
+  slug: string | null;
+}
+
+export interface QuizRound {
+  id: string;
+  questions: QuizQuestion[];
+  score: number;
+  answered: number;
+  total: number;
+  finished: boolean;
+}
+
+/** One past round in the player's history. */
+export interface QuizRoundSummary {
+  id: string;
+  score: number;
+  answered: number;
+  total: number;
+  finished: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface QuizAnswer {
+  question: QuizQuestion;
+  score: number;
+  answered: number;
+  total: number;
+  finished: boolean;
+}
+
+export interface QuizLeaderRow {
+  user: { id: string; username: string };
+  /** Total correct answers across every round. */
+  score: number;
+  answered: number;
+  rounds: number;
+}
+
+export interface QuizLeaderboard {
+  top: QuizLeaderRow[];
+  me: QuizLeaderRow | null;
+  myRank: number | null;
+}
+
+/* ---------- GA-38 Slang Spelling Bee (online, part of the quiz) ---------- */
+export type BeeCharacter = "fox" | "bot" | "cat" | "frog" | "ghost" | "blob";
+export type BeeDifficulty = "easy" | "normal" | "hard" | "mixed";
+export type BeeStatus = "lobby" | "playing" | "finished" | "closed";
+
+export interface BeePlayer {
+  id: string;
+  username: string;
+  character: BeeCharacter;
+  score: number;
+  left: boolean;
+  host: boolean;
+  /** Set by the API when the game finishes: top score among players who stayed (a player left alone wins). */
+  winner: boolean;
+}
+
+/** A turn. `word`, `answer` and the result are filled only once the turn is over. */
+export interface BeeTurn {
+  index: number;
+  round: number;
+  playerId: string;
+  meaning: string;
+  example: string | null;
+  /** The word's shape: `_` per letter, other characters kept, hinted letters shown. */
+  pattern: string;
+  hints: number;
+  maxHints: number;
+  startedAt: string | null;
+  deadline: string | null;
+  ended: boolean;
+  word: string | null;
+  slug: string | null;
+  answer: string | null;
+  correct: boolean | null;
+  points: number | null;
+  timedOut: boolean;
+  skipped: boolean;
+}
+
+export interface BeeRoom {
+  code: string;
+  status: BeeStatus;
+  hostId: string;
+  rounds: number;
+  difficulty: BeeDifficulty;
+  players: BeePlayer[];
+  totalTurns: number;
+  turnSeconds: number;
+  current: number;
+  turn: BeeTurn | null;
+  played: BeeTurn[];
+  version: number;
+  serverNow: string;
+  nextCode: string | null;
+}
+
+export type BeeMove = "join" | "character" | "settings" | "start" | "hint" | "answer" | "leave" | "again";
+
+export interface BeeLeaderRow {
+  user: { id: string; username: string };
+  points: number;
+  wins: number;
+  games: number;
+}
+
+export interface BeeLeaderboard {
+  top: BeeLeaderRow[];
+  me: BeeLeaderRow | null;
+  myRank: number | null;
+}
+
 export interface Result {
   ok: boolean;
   error?: string;

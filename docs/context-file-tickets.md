@@ -767,3 +767,122 @@ Remaining slots: Archive Above Results Grid, Archive Below Results Grid, Archive
 ### Pending
 
 - Verify live in a regular browser with multiple signed-in Google accounts after logout.
+
+## GA-38 — Implement Slang Quiz Game
+
+- Priority: Medium. Type: New Feature. Role: Registered User. Page: Quiz (new page) and Top 10.
+- Ticket branch: `feature/GA38-Implement-Slang-Quiz-game`. Base: `development` at `1723f1c`.
+- Task: a quiz for registered users on published words, with three question types (guess the meaning, guess the word, fill in the blank), instant feedback, a results summary, scores saved to the account, and a quiz leaderboard without admins.
+- Decisions (agreed before building): 10 questions a round; the leaderboard ranks by total correct answers across all rounds; the quiz leaderboard is a third tab on Top 10.
+
+### Implementation
+
+- **Round (API):** `POST /api/quiz/rounds` (logged in only, 401 for guests) builds 10 questions from APPROVED words, shuffled with `random.SystemRandom`:
+  - No word is asked twice in a round. Question types are mixed (4 / 3 / 3).
+  - Fill in the blank only uses words found in their own example (whole word, case-insensitive, straight or curly apostrophe), with the word replaced by `_____`. If not enough words fit, that slot becomes another type. In the seed data 32 of 34 words fit (not Slay, Yeet).
+  - Each question has 4 different choices from approved words: meanings for "guess the meaning", words for the other two. A wrong choice that would also be right is left out (same meaning; a word that also appears in the example).
+  - Fewer than 4 approved words: 409 "There aren't enough published words for a quiz yet."
+- **No cheating from the browser:** the round, with its answers, is stored on the server. The browser gets the questions without the answers. `POST /api/quiz/rounds/{id}/answer` takes `{index, choice}` and returns whether it was right and the right answer. Questions must be answered in order, once each (409 otherwise). Saving is a compare-and-set on the number of answers, plus a lock, so a double tap can't count twice. Another user's round answers 404. The score is counted on the server only.
+- **Results:** `GET /api/quiz/rounds/{id}` returns the round with the answered questions. The score and answers are saved with the round.
+- **Leaderboard:** `GET /api/quiz/leaderboard` (public) returns the Top 10 by total correct answers (ties: fewer answers first), admins and players with no answers left out, plus the signed-in player's own row and rank. Rows carry only id and username (no email).
+- **Quiz page (`/quiz`):** guests see the `Guard` gate "Log in to play" (Guard now takes a custom title and text). Signed-in users get:
+  - Intro: the three question types, their total and rank, "Start a round", "Quiz leaderboard".
+  - Question: progress bar and score, the type label, the prompt (a big word, a meaning, or a sentence with a drawn blank), four choices in a hairline grid. After answering, the right choice turns ink with "Answer", a wrong pick turns accent with "Your pick", the others fade, and a line says "Correct." or "Not quite. The answer is …". Keys 1–4 or A–D answer; focus moves to "Next question", so Enter goes on.
+  - Results: score (for example 7/10), a short verdict, "saved to your account", total and rank, every question with ✓/✕, the answer and the user's pick, a link to each word, "Play again" and "Quiz leaderboard".
+- **Follow-up (after review in the browser):**
+  - The right answer is now green (`--good`), not black, and so are the ✓ marks in the results and "Correct.".
+  - **Game history:** `GET /api/quiz/rounds` returns the player's last 20 rounds, newest first (score, answered, total, finished, date). The quiz page shows "Your rounds" under the intro and the results: date, score (for example 4/10) with a green bar, and "Review →" (finished, opens its results) or "Continue (3/10) →" (unfinished, opens the next unanswered question). The round on screen is marked "Showing".
+  - **Top 10 tabs:** a line divides the three tabs.
+  - **Podium:** three separate cards on one baseline. The podium is at most 760 px wide and centered. No. 1 is in the middle, widest and tallest (230 px, accent top border, bigger name, avatar and score), No. 2 is lower (195 px), No. 3 lower again (170 px, smaller score). (Made smaller after review: the first version was 300 / 255 / 220 px across the full width.) On phones they stack No. 1, 2, 3. Each card's details are centered, No. 1 has an accent crown (inline SVG), and each place has a fixed column, so with only one or two players No. 1 still sits in the middle.
+  - **Rank list bars removed:** the red line under rows 4–10 (each row's score as a share of the top score, `.lb-bar`) was confusing, so it is gone from every tab, with its unused `grow` animation.
+  - **Page change feedback (system-wide, asked during this ticket):** in `npm run dev` the first visit to a page waited ~1–1.3 s while Next.js compiled it, with no sign that anything was happening (measured: Home 1.27 s, Archive 0.97 s first time; ~0.1 s after). The Navbar now watches link clicks to other pages: the red highlight moves to the clicked link at once, and if the page isn't on screen after 120 ms a loading layer (page skeleton plus a running accent bar under the navbar) covers the old page until the new one renders. It clears when the path changes, or after 10 s if the change never happens. Quick changes show nothing extra. Animations use transform and opacity only.
+- **Navbar:** "Quiz" link after Top 10, for everyone (guests reach the gate).
+- **Top 10:** third tab "Quiz" (also opened by `/leaderboard?tab=quiz`). Loaded from the API when the tab opens and again after logging in or out. Podium and list show correct answers with "% right, N rounds". The "you" card shows the player's own rank even outside the Top 10. The tabs share the width so three fit at 375 px.
+
+### Files changed
+
+- `backend/app/schemas/quiz.py` (new), `backend/app/services/quiz_service.py` (new), `backend/app/routers/quiz.py` (new), `backend/app/main.py` (router).
+- `backend/app/repositories/base.py`, `local_store.py`, `supabase_store.py`: `add_quiz_round`, `get_quiz_round`, `save_quiz_answer`, `quiz_totals`. Local store keeps rounds as `quizRounds`; demo reset clears them.
+- `backend/tests/test_quiz.py` (new): 8 tests (one for the history).
+- `database/migrations/012_quiz.sql` (new): `quiz_rounds` table (RLS on, no policies) and `quiz_totals()` (service role only). `database/README.md` lists it.
+- `frontend/src/app/quiz/page.tsx` (new), `frontend/src/app/leaderboard/page.tsx` (Quiz tab), `frontend/src/lib/store.tsx` (`startQuiz`, `answerQuiz`, `loadQuizLeaderboard`), `frontend/src/lib/types.ts` (quiz types), `frontend/src/components/Guard.tsx` (gate text props), `frontend/src/components/Navbar.tsx` (Quiz link, instant highlight and page-change loading), `frontend/src/app/globals.css` (quiz styles, three-tab bar, podium, route loading).
+- `AGENTS.md` (quiz rules), `docs/context-file-tickets.md`.
+
+### Verification
+
+- `python -m pytest -q`: 34 passed (with the history test) (7 new: guest blocked, published words only and no repeats, answers hidden until answered, feedback and no double or skipped answers, score saved and round finished, other users can't see a round, leaderboard totals without admins and without emails, whole-word blanks).
+- 2,000 generated rounds from the seed words: never a repeated word, always 4 different choices.
+- `npx tsc --noEmit` passed. `npm run build` passed (`/quiz` 3.57 kB); its one warning is the older `align-items: end` in `.section-head`, not from this ticket.
+- Browser (frontend against a local in-memory API on port 8001, since 012 was not yet run on Supabase):
+  - Guest at `/quiz`: "Log in to play" gate.
+  - kyla.exe at 1280: intro, a full round by keyboard (1–4 then Enter), feedback after each answer, results 2/10 with "Rank #1", Quiz tab opened from "Quiz leaderboard".
+  - 375 wide: question with one column of choices, no horizontal scroll; three tabs fit.
+  - Admin played a round and was not on the quiz leaderboard; the admin navbar (7 links) fits at 1280.
+- Against Supabase after running 012 (API on port 8000): guest start 401; kyla.exe got 10 questions with answers hidden and no repeated word; 6 right and 4 wrong gave 6/10, finished; answering again 409; the admin reading kyla's round 404; quiz leaderboard showed kyla.exe 6 correct, 1 round, rank 1; the browser (anon) key read nothing from `quiz_rounds`. The test round was deleted afterwards.
+- Follow-up checks against Supabase (1280 and 375): the right answer computes to `rgb(46, 107, 58)` (`--good`); history listed kyla's rounds; "Continue" reopened an unfinished round at question 2; "Review" opened a finished round's results (3/10) with green ✓; the tabs show dividers; the podium steps No. 1 > No. 2 > No. 3; no horizontal scroll at 375. The test round was deleted afterwards.
+
+### Database changes
+
+- `database/migrations/012_quiz.sql` has been run in Supabase. Without it, the quiz endpoints return 500 on the Supabase backend.
+
+### Pending
+
+- The existing Most viewed / Most published leaderboard sends each user's email (`UserPublic`); the quiz and Spelling Bee boards do not. Not changed here.
+- Run `database/migrations/013_spelling_bee.sql` in Supabase before using Spelling Bee there (see below).
+
+### Spelling Bee with friends (added to GA-38)
+
+- Asked after the quiz was done, as part of the same ticket: a multiplayer spelling game with characters, turns (player 1, then 2, then 3) and the higher score wins. Decisions: online (each player on their own device), logged-in players only, scores on a leaderboard. Committed the quiz first as a checkpoint (`5a7ead4`), then built this on the same branch.
+- Decisions taken by default (the user didn't pick; easy to change): a separate fourth "Spelling Bee" tab on Top 10. First built with clues only, no audio; read-aloud was added after review (below).
+- **How it syncs:** no new package. Each browser asks `GET /api/bee/rooms/{code}` about once a second during a game (1.5 s in the lobby, 3 s on results, 4 s in a hidden tab). The server is the only clock: each turn has `startedAt` and `deadline`, and the response carries `serverNow` so the browser's timer matches. Every change is a compare-and-set on the room's `version` (plus a lock), so two players acting at once can't overwrite each other.
+- **Rooms (API, `/api/bee`, all logged in only):**
+  - `POST /rooms` opens a lobby with a 6-character code (no I, O, 0 or 1) and the creator as host. `POST /rooms/{code}/join` (2–4 players, character not taken), `/character`, `/settings` (host: 3 or 5 rounds; mixed, easy ≤5, normal 6–9, hard ≥10 letters), `/start` (host, 2+ players), `/hint`, `/answer`, `/leave`, `/again`. Codes are case-insensitive; an unknown code is 404.
+  - **Start:** every turn gets a different APPROVED word; words that fit the difficulty come first, others fill in if there aren't enough. Turns go player 1, 2, 3… each round. The first turn starts after 3 s.
+  - **A turn:** 40 s. Everyone sees the meaning and the example with the word blanked out (also blanked in the meaning) and one box per letter. Only that player can answer (403 for others; 409 for a turn that's over or hasn't started). Spelling ignores case, spaces, hyphens and apostrophes. Right: 10 + speed bonus (1 to 5, by time left) − 3 per hint, never below 0. Wrong or out of time: 0. Hints show the first letter, then the last (fewer for very short words). After each turn the word is shown to everyone for 4 s, then the next player's turn starts.
+  - **Nobody waits forever:** a turn whose time ran out, or whose player left, is ended the next time anyone reads the room. A lobby nobody touches for 30 minutes closes (410 on join). If the host leaves, the next player becomes host.
+  - **Play again:** the first player to ask opens one new lobby with the same settings and their character; the old room points to it (`nextCode`), and the others get "Join the next game →", keeping their character if it's free.
+  - **Leaderboard:** `GET /api/bee/leaderboard` (public): Top 10 by total points over finished games with 2+ players, then more wins, then fewer games; a win is the top score of a game (ties all win), above 0. Admins are left out; rows carry id and username only. Limit: someone could play against a second account of their own.
+- **Pages:**
+  - `/quiz`: a "Spelling Bee · With friends" box under the quiz buttons.
+  - `/quiz/bee`: scoring rules, "Start a room" (character, rounds, word length, "Open a room") and "Join a friend" (code box).
+  - `/quiz/bee/<CODE>`: lobby (big code, "Copy invite link", four player slots, character picker with taken ones disabled, host settings and "Start the game", "Leave room"), game (scoreboard with the current player's character bobbing, timer bar and seconds turning accent under 10 s, letter boxes, clues, answer box with "Spell it" and "Hint (−3)", "Leave game" asks for a second tap), reveal between turns (result, the word, "Next up" with countdown), results (ranking with a crown for the winner, every word with who spelled what, "Play again" or "Join the next game", "Leaderboard"). Guests get "Log in to play".
+  - Six original line-drawn characters (fox, bot, cat, frog, ghost, blob) in `components/BeeCharacter.tsx`, ink on paper, no new colors.
+  - Top 10: fourth tab "Spelling Bee" (shown as "Bee" under 600 px so four fit at 375), opened by `/leaderboard?tab=bee`; points with "N wins, N games".
+
+#### Read-aloud (added after review)
+
+- Asked: when it's your turn the system says "Spell …", a speaker button says the word again, and "Use in a sentence" reads it in a sentence.
+- Choice (the user picked it over a paid server text-to-speech service): the browser's own text-to-speech (Web Speech API), free and without a key. Trade-off accepted: the word has to reach the speaking player's browser, so that player could read it in DevTools; English voices may also say Filipino slang (Charot, Petmalu) oddly.
+- `GET /api/bee/rooms/{code}/say?turn=N` returns `{word, sentence}` (the example, or the meaning if there is none) only to the player whose turn it is, only once the turn has started and before it ends (403 for other players, 409 before or after, 401 for guests). Spectators never get the word before the reveal.
+- On your turn the page fetches it once, says "Spell: <word>." (a bit slower than normal), and shows "Hear the word" (speaker icon) and "Use in a sentence"; both put the cursor back in the answer box. Speech stops when the turn ends. If the browser has no speech, it says so and the clues still work. A browser may block the first automatic "Spell …" after a page reload until the player taps something; the buttons always work.
+- Files: `frontend/src/lib/speech.ts` (new), `frontend/src/app/quiz/bee/[code]/page.tsx`, `frontend/src/lib/store.tsx` (`getBeeSay`), `frontend/src/app/globals.css`, `backend/app/routers/bee.py`, `backend/app/services/bee_service.py`, `backend/app/schemas/bee.py` (`BeeSayResponse`), `backend/tests/test_bee.py` (+1 test).
+- Checked: `pytest` 41 passed; `tsc` passed; in two browsers (speech recorded instead of played) the player on turn heard "Spell: Slay.", then "Slay" and the example from the buttons, the watching player heard nothing, and on the next turn the other player heard "Spell: Rizz.". 300 generated games used all 34 seed words as the first word.
+
+#### Last player standing wins (added after review)
+
+- Reported: when the other players left mid-game, the game kept going with their turns skipped. Asked: the player left alone should win right away.
+- Now when a player leaves a game and only one player is still in, the game ends at once: turns already played are kept, unanswered and unplayed turns are dropped (their words never reach anyone), and that player wins, whatever the scores.
+- Winners are decided by the API when a game finishes and stored on each player (`winner`): the top score among players who stayed to the end (ties all win). Players who left can't win. A game nobody left with 0 points for everyone has no winner. The leaderboard counts these marks (`bee_totals()` was updated in `013_spelling_bee.sql`, so it has to be run again).
+- Results page: winners first, then players still in, then players who left (marked "Left"); "Everyone else left, so the last player standing takes the win." when that happened; "Every word" is hidden when no turn was played.
+- Also checked: Microsoft Edge showed no "Hear the word" / "Use in a sentence" buttons and no "can't read aloud" note either, which means that tab was still running the page from before read-aloud was added (Edge supports the Web Speech API). A hard refresh (Ctrl+F5) loads the new page.
+- Checked: `pytest` 42 passed (new test: one of three leaves, the game goes on; the second leaves, the game ends, migs wins with fewer points than kyla who left, unplayed turns hidden, answering afterwards 409, leaderboard wins follow); `tsc` passed; in two browsers, migs pressed "Leave game" twice and kyla's screen changed by itself to "You win!" with the last-player-standing line and a crown.
+
+#### Files changed (Spelling Bee)
+
+- `backend/app/schemas/bee.py`, `backend/app/services/bee_service.py`, `backend/app/routers/bee.py` (new); `backend/app/main.py` (router).
+- `backend/app/repositories/base.py`, `local_store.py` (`beeRooms`, cleared on demo reset), `supabase_store.py`: `add_bee_room`, `get_bee_room`, `save_bee_room` (compare-and-set on `version`), `bee_totals`.
+- `backend/tests/test_bee.py` (new): 6 tests.
+- `database/migrations/013_spelling_bee.sql` (new): `bee_rooms` (RLS on, no policies) and `bee_totals()` (service role only). `database/README.md` lists it.
+- `frontend/src/app/quiz/bee/page.tsx`, `frontend/src/app/quiz/bee/[code]/page.tsx`, `frontend/src/components/BeeCharacter.tsx` (new); `frontend/src/app/quiz/page.tsx` (Spelling Bee box), `frontend/src/app/leaderboard/page.tsx` (fourth tab), `frontend/src/lib/store.tsx` (`createBeeRoom`, `getBeeRoom`, `beeMove`, `loadBeeLeaderboard`), `frontend/src/lib/types.ts`, `frontend/src/app/globals.css` (Spelling Bee styles, four-tab bar).
+- `AGENTS.md` (Spelling Bee rules and leaderboard).
+
+#### Verification (Spelling Bee)
+
+- `python -m pytest -q`: 40 passed (6 new, with a fake clock: spelling and letter boxes; guests blocked; lobby rules (2 to start, host only, taken character, full at 4, host hand-over, 30-minute close, lowercase code, 404); different word every turn, turn order, word hidden even in the clues, not-your-turn 403, hint cost, 10 + 4 speed − 3 hint, late and early answers refused, time-outs end on read; a player leaving skips their turns, game finishes and the leaderboard leaves out the admin and emails; "Play again" gives everyone one new room and a 0–0 game has no winner).
+- `npx tsc --noEmit` passed.
+- Browser, two players in separate browser contexts against a local in-memory API (port 8001): kyla.exe (1280) opened a room; migs_codes (375) joined by lowercase code with Cat and showed up in kyla's lobby within a poll; start, "Get ready", kyla's turn with the hint showing the first letter, a wrong answer revealed the word to both; the other five turns alternated between the two; both saw the results; migs pressed "Play again" and kyla got "Join the next game" with Fox kept; the Spelling Bee tab listed them. Guest gate, unknown code and no horizontal scroll at 375 checked.
+- Not yet tried against Supabase: needs `013_spelling_bee.sql` first.
+
+#### Database changes (Spelling Bee)
+
+- `database/migrations/013_spelling_bee.sql` must be run in Supabase. Without it the Spelling Bee endpoints return 500 on the Supabase backend. It was run once, then changed (`bee_totals()` now counts the stored winners), so it has to be run again; it is safe to run again.

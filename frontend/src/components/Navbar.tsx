@@ -2,7 +2,7 @@
 
 import Logo from "@/components/Logo";
 import NotificationBell from "@/components/NotificationBell";
-import { Sk } from "@/components/Skeletons";
+import { PageFallbackSkeleton, Sk } from "@/components/Skeletons";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -26,11 +26,36 @@ export default function Navbar() {
   const linksRef = useRef<HTMLElement | null>(null);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const [slider, setSlider] = useState({ x: 0, w: 0, o: 0 });
+  // The page a link click is taking us to, until it has rendered. The highlight moves there right away
+  // and a loading screen covers the old page if the new one takes a moment (first visit in dev, slow network).
+  const [goingTo, setGoingTo] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = (event.target as Element | null)?.closest?.("a");
+      if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      setGoingTo(url.pathname);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+
+  // Arrived (or the navigation was dropped): back to normal.
+  useEffect(() => setGoingTo(null), [pathname]);
+  useEffect(() => {
+    if (!goingTo) return;
+    const timer = window.setTimeout(() => setGoingTo(null), 10000);
+    return () => window.clearTimeout(timer);
+  }, [goingTo]);
 
   const links = [
     { href: "/", label: "Home" },
     { href: "/archive", label: "Archive" },
     { href: "/leaderboard", label: "Top 10" },
+    { href: "/quiz", label: "Quiz" },
     ...(currentUser
       ? [currentUser.role === "admin" ? { href: "/admin/library", label: "Word Library" } : { href: "/my-submissions", label: "My words" }]
       : []),
@@ -43,7 +68,8 @@ export default function Navbar() {
   ];
 
   const loginHref = "/login";
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const shownPath = goingTo ?? pathname;
+  const isActive = (href: string) => (href === "/" ? shownPath === "/" : shownPath.startsWith(href));
   // Most specific match wins, so /admin/ads highlights "Ads" and /admin/library "Word Library" rather than "Review".
   const activeHref = links.filter((l) => isActive(l.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
@@ -89,6 +115,14 @@ export default function Navbar() {
 
   return (
     <header className="nav" ref={headerRef}>
+      {goingTo &&
+        createPortal(
+          <div className="route-loading" role="status" aria-live="polite" aria-label="Loading page">
+            <span className="route-loading__bar" aria-hidden="true" />
+            <PageFallbackSkeleton />
+          </div>,
+          document.body,
+        )}
       <div className="nav-main">
       <div className="container">
         <div className="nav-pill">

@@ -16,7 +16,26 @@ import { pruneAdMedia } from "./adMedia";
 import { api, ApiError, getToken, setToken } from "./api";
 import { checkCategoryName as checkCategoryRules } from "./categories";
 import { DEFAULT_CATEGORIES } from "./types";
-import type { Ad, AdMedia, AdSize, AppNotification, LeaderRow, Result, Slang, SubmitInput, User } from "./types";
+import type {
+  Ad,
+  AdMedia,
+  AdSize,
+  AppNotification,
+  LeaderRow,
+  BeeCharacter,
+  BeeDifficulty,
+  BeeLeaderboard,
+  BeeMove,
+  BeeRoom,
+  QuizAnswer,
+  QuizLeaderboard,
+  QuizRound,
+  QuizRoundSummary,
+  Result,
+  Slang,
+  SubmitInput,
+  User,
+} from "./types";
 
 /** Message the Ads page sends to its live preview iframe with the current draft ads and slots. */
 export const AD_DRAFT_MESSAGE = "gen-archives:ad-draft";
@@ -91,6 +110,26 @@ interface Store {
   approve: (id: string) => Promise<Result>;
   reject: (id: string, reason: string) => Promise<Result>;
   recordView: (id: string) => void;
+  /** GA-38: start a quiz round. The API keeps the answers until each question is answered. */
+  startQuiz: () => Promise<QuizRound>;
+  /** GA-38: answer the next question of a round. */
+  answerQuiz: (roundId: string, index: number, choice: number) => Promise<QuizAnswer>;
+  /** GA-38: the signed-in player's last rounds, newest first. */
+  loadQuizHistory: () => Promise<QuizRoundSummary[]>;
+  /** GA-38: one of the player's rounds (to review it, or continue an unfinished one). */
+  getQuizRound: (roundId: string) => Promise<QuizRound>;
+  /** GA-38: Top 10 quiz players (admins excluded) and the signed-in player's rank. */
+  loadQuizLeaderboard: () => Promise<QuizLeaderboard>;
+  /** GA-38 Spelling Bee: open a room. The creator hosts it. */
+  createBeeRoom: (input: { character: BeeCharacter; rounds: 3 | 5; difficulty: BeeDifficulty }) => Promise<BeeRoom>;
+  /** GA-38 Spelling Bee: the room as it is now (polled during a game). */
+  getBeeRoom: (code: string) => Promise<BeeRoom>;
+  /** GA-38 Spelling Bee: join, pick a character, change settings, start, hint, answer, leave, play again. */
+  beeMove: (code: string, move: BeeMove, body?: object) => Promise<BeeRoom>;
+  /** GA-38 Spelling Bee: the word and a sentence to read aloud, only for the player on their own turn. */
+  getBeeSay: (code: string, turn: number) => Promise<{ word: string; sentence: string }>;
+  /** GA-38 Spelling Bee: Top 10 by points (admins excluded) and the signed-in player's rank. */
+  loadBeeLeaderboard: () => Promise<BeeLeaderboard>;
   resetDemo: () => void;
   categories: string[];
   addCategory: (name: string, allowSimilar?: boolean) => Promise<Result>;
@@ -611,6 +650,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined);
   }, [viewerId]);
 
+  const startQuiz = useCallback(() => api<QuizRound>("/api/quiz/rounds", { method: "POST" }), []);
+  const answerQuiz = useCallback(
+    (roundId: string, index: number, choice: number) =>
+      api<QuizAnswer>(`/api/quiz/rounds/${encodeURIComponent(roundId)}/answer`, {
+        method: "POST",
+        body: JSON.stringify({ index, choice }),
+      }),
+    [],
+  );
+  const loadQuizHistory = useCallback(() => api<QuizRoundSummary[]>("/api/quiz/rounds"), []);
+  const getQuizRound = useCallback(
+    (roundId: string) => api<QuizRound>(`/api/quiz/rounds/${encodeURIComponent(roundId)}`),
+    [],
+  );
+  const loadQuizLeaderboard = useCallback(() => api<QuizLeaderboard>("/api/quiz/leaderboard"), []);
+  const createBeeRoom = useCallback(
+    (input: { character: BeeCharacter; rounds: 3 | 5; difficulty: BeeDifficulty }) =>
+      api<BeeRoom>("/api/bee/rooms", { method: "POST", body: JSON.stringify(input) }),
+    [],
+  );
+  const getBeeRoom = useCallback((code: string) => api<BeeRoom>(`/api/bee/rooms/${encodeURIComponent(code)}`), []);
+  const beeMove = useCallback(
+    (code: string, move: BeeMove, body?: object) =>
+      api<BeeRoom>(`/api/bee/rooms/${encodeURIComponent(code)}/${move}`, {
+        method: "POST",
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+    [],
+  );
+  const getBeeSay = useCallback(
+    (code: string, turn: number) =>
+      api<{ word: string; sentence: string }>(`/api/bee/rooms/${encodeURIComponent(code)}/say?turn=${turn}`),
+    [],
+  );
+  const loadBeeLeaderboard = useCallback(() => api<BeeLeaderboard>("/api/bee/leaderboard"), []);
+
   const resetDemo = useCallback(() => {
     void (async () => {
       try {
@@ -914,6 +989,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     approve,
     reject,
     recordView,
+    startQuiz,
+    answerQuiz,
+    loadQuizHistory,
+    getQuizRound,
+    loadQuizLeaderboard,
+    createBeeRoom,
+    getBeeRoom,
+    beeMove,
+    getBeeSay,
+    loadBeeLeaderboard,
     resetDemo,
     categories: state.categories,
     addCategory,

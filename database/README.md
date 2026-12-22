@@ -12,6 +12,8 @@ Run these files in the Supabase SQL editor, in order. Each file is safe to run a
 8. `migrations/009_ad_media_bucket.sql`
 9. `migrations/010_slang_views.sql`
 10. `migrations/011_remove_ad_slots.sql`
+11. `migrations/012_quiz.sql`
+12. `migrations/013_spelling_bee.sql`
 
 Passwords stay in Supabase Auth. This schema does not store them. `006_demo_admin.sql` creates the local demo admin (`admin@genarchives.test`, password `demo1234`, username `archivist`). Signup still cannot create an admin.
 
@@ -20,3 +22,7 @@ Passwords stay in Supabase Auth. This schema does not store them. `006_demo_admi
 `010_slang_views.sql` adds the `slang_views` table and the `record_slang_view` function the API uses to count views. It sets every word's `views` to its recorded views, so the old demo counts go to 0. If `007_seed_dictionary.sql` is run again later, run `010` again too, so the seeded words don't bring back their demo counts.
 
 `011_remove_ad_slots.sql` removes three ad slots (Home Below Hero, Word Below Related Words, Top 10 Below Rankings). It deletes any ads placed in them (the ads themselves are kept) and stops those slots from being used again.
+
+`012_quiz.sql` adds the `quiz_rounds` table (GA-38 slang quiz) and the `quiz_totals` function the API uses for the quiz leaderboard. A round stores its questions with the answers, so only the API can read it.
+
+`013_spelling_bee.sql` adds the `bee_rooms` table (GA-38 Spelling Bee, online rooms for 2 to 4 players) and the `bee_totals` function the API uses for the Spelling Bee leaderboard. A room stores every turn's word, so only the API can read it.
