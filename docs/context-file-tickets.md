@@ -925,3 +925,35 @@ Remaining slots: Archive Above Results Grid, Archive Below Results Grid, Archive
 ### Pending
 
 - Existing words have no part of speech or pronunciation; admins can add them from the Word Library.
+
+## UI Revision — Clear Logout and Clean Footer
+
+- Priority: Medium. Type: UI/UX Improvement. Role: All Roles. Pages: System-wide / Home / Footer.
+- Ticket branch: `feature/ui-revision`. Base: `development` at `b08f694` (after GA-39).
+- Evidence: after logging out, users stayed on the same page and only a small toast showed for a moment, so they weren't sure it worked. The footer showed demo content ("MVP demo with seed data." and a "Reset demo data" button).
+- Task: send users to Home after logging out with a clear message, and keep only "© 2026 Gen Archives" in the footer.
+
+### Implementation
+
+- **Logout:** after "Yes, log out" a "Logging out…" screen shows for about a second (spinner and a filling bar; transform and opacity only; the spinner keeps turning, slower, with reduced motion on). Then the user is logged out and taken to Home (`/`) from any page, desktop or mobile (user menu or phone menu).
+- **Message on Home:** a green bar under the header, "You have been logged out successfully. Log in again any time to add slang.", with a close button (40 px). It shows even if the user was already on Home, stays until they close it, leave Home or log in again, and is announced to screen readers (`role="status"`). The old "Logged out." toast is gone.
+- **Header:** with the user gone, it shows Log in and + Add Slang only (no username, no bell).
+- **Footer:** only "© <current year> Gen Archives". Removed "every entry checked by an admin", "MVP demo with seed data." and the "Reset demo data" button (it called `/api/demo/reset`, which no longer exists, so it only failed).
+
+### Files changed
+
+- `frontend/src/components/Navbar.tsx` (logout screen, redirect, message), `frontend/src/components/Footer.tsx`, `frontend/src/lib/store.tsx` (no toast on logout), `frontend/src/app/globals.css`.
+- `AGENTS.md`, `docs/context-file-tickets.md`.
+
+### Verification
+
+- `npx tsc --noEmit` passed.
+- Browser (local in-memory API on port 8001): kyla.exe logged out from Archive (1280), admin from the Review Queue on the phone menu (375), kyla.exe from Home (1280). Each time: "Logging out…" showed, then Home with the message still there after 4 s, no username or bell in the header, no toast. Close (×) removed the message; going to Archive removed it too. Footer reads "© 2026 Gen Archives".
+
+### Database changes
+
+- None.
+
+### Pending
+
+- `resetDemo` is still in `lib/store.tsx` but nothing uses it now; it can be removed later.

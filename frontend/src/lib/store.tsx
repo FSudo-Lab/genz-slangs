@@ -526,8 +526,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setState((current) => ({ ...current, currentUser: null, notifications: [] }));
     void refresh();
-    pushToast("Logged out.");
-  }, [pushToast, refresh]);
+  }, [refresh]);
 
   const forgotPassword = useCallback(async (email: string): Promise<Result> => {
     try {

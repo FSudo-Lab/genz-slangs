@@ -734,7 +734,7 @@ html:has(.modal-overlay, .modal-backdrop, .am-modal-bg) body { overflow: hidden;
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   /* Loading spinners still turn, just slower: a frozen spinner looks like nothing is happening. */
-  .spinner, .btn-spinner, .ad-media__spinner, .auth .a-submit .spin, .auth .a-google .spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+  .spinner, .btn-spinner, .ad-media__spinner, .auth .a-submit .spin, .auth .a-google .spin, .logout-spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
 }
 
 @media (max-width: 720px) {
@@ -1531,3 +1531,27 @@ body.in-iframe .archive-sidebar:not(:has(.ad-slot))::after { content: "Side bann
 .missing-list { margin: 0 0 20px; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .missing-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 0.88rem; }
 .missing-list li::before { content: ""; width: 8px; height: 8px; flex: none; background: var(--accent); }
+
+/* Logout screen: shown for a moment after "Yes, log out", until Home is showing. Transform and opacity only. */
+.logout-screen { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(20, 20, 19, 0.45); animation: logoutFade 0.18s ease-out; }
+.logout-card { width: min(360px, 100%); padding: 28px 28px 24px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius); text-align: center; animation: logoutRise 0.22s ease-out; }
+.logout-card h3 { margin: 14px 0 6px; font-size: 1.25rem; }
+.logout-card p { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
+.logout-spinner { display: inline-block; width: 28px; height: 28px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: logoutSpin 0.7s linear infinite; }
+.logout-bar { display: block; height: 3px; background: var(--line); overflow: hidden; }
+.logout-bar span { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: logoutBar 0.9s ease-out forwards; }
+@keyframes logoutFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes logoutRise { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes logoutSpin { to { transform: rotate(360deg); } }
+@keyframes logoutBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* After logout: a message on Home that stays until closed (or the user leaves Home). */
+.logout-notice { margin-top: var(--nav-h); background: var(--good-soft); border-bottom: 1px solid var(--good); color: var(--ink); animation: logoutRise 0.22s ease-out; }
+.logout-notice-inner { display: flex; align-items: center; gap: 12px; min-height: 56px; padding-top: 8px; padding-bottom: 8px; }
+.logout-notice-icon { flex: none; display: grid; place-items: center; width: 26px; height: 26px; background: var(--good); color: var(--paper); border-radius: var(--radius); }
+.logout-notice p { flex: 1; margin: 0; font-size: 0.95rem; line-height: 1.45; }
+.logout-notice strong { color: var(--good); }
+.logout-notice-close { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid transparent; border-radius: var(--radius); color: var(--ink); cursor: pointer; background: transparent; }
+.logout-notice-close:hover { border-color: var(--good); }
+.logout-notice-close:focus-visible { outline: 2px solid var(--good); outline-offset: 2px; }
+.logout-notice + main { padding-top: 0; }
