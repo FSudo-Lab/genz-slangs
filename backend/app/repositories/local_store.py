@@ -5,7 +5,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from app.schemas import CATEGORIES, Ad, AdsStateResponse, AppNotification, Slang, UserInDB
+from app.schemas.quiz import QuizRound, QuizTotals
 from app.seed import build_seed_slangs, build_seed_users
+from app.services.quiz_service import totals_from_rounds
 
 
 class LocalJsonRepository:
@@ -19,6 +21,7 @@ class LocalJsonRepository:
         self._notifications: list[AppNotification] = []
         # GA-33: counted views, {slangId, viewerKey, viewedAt}.
         self._views: list[dict] = []
+        self._quiz_rounds: list[QuizRound] = []
         self._ads: list[Ad] = []
         self._published_ads: list[Ad] = []
         self._ad_placements: dict[str, list[str]] = {}
@@ -35,6 +38,7 @@ class LocalJsonRepository:
                     self._slangs = [Slang.model_validate(s) for s in raw.get("slangs", [])]
                     self._notifications = [AppNotification.model_validate(n) for n in raw.get("notifications", [])]
                     self._views = [dict(v) for v in raw.get("slangViews", [])]
+                    self._quiz_rounds = [QuizRound.model_validate(q) for q in raw.get("quizRounds", [])]
                     self._ads = [Ad.model_validate(a) for a in raw.get("ads", [])]
                     self._published_ads = [Ad.model_validate(a) for a in raw.get("publishedAds", [])]
                     self._ad_placements = {k: list(v) for k, v in raw.get("adPlacements", {}).items()}
@@ -55,6 +59,7 @@ class LocalJsonRepository:
             "slangs": [s.model_dump(by_alias=True) for s in self._slangs],
             "notifications": [n.model_dump(by_alias=True) for n in self._notifications],
             "slangViews": self._views,
+            "quizRounds": [q.model_dump(by_alias=True) for q in self._quiz_rounds],
             "ads": [a.model_dump(by_alias=True) for a in self._ads],
             "publishedAds": [a.model_dump(by_alias=True) for a in self._published_ads],
             "adPlacements": self._ad_placements,
@@ -72,6 +77,7 @@ class LocalJsonRepository:
             self._slangs = build_seed_slangs()
             self._notifications = []
             self._views = []
+            self._quiz_rounds = []
             self._ads = []
             self._published_ads = []
             self._ad_placements = {}
@@ -240,6 +246,39 @@ class LocalJsonRepository:
             if updated:
                 self._persist()
             return updated
+
+    # Quiz (GA-38)
+    def add_quiz_round(self, quiz: QuizRound) -> QuizRound:
+        with self._lock:
+            self._quiz_rounds.append(quiz.model_copy(deep=True))
+            self._persist()
+            return quiz.model_copy(deep=True)
+
+    def get_quiz_round(self, round_id: str) -> QuizRound | None:
+        with self._lock:
+            found = next((q for q in self._quiz_rounds if q.id == round_id), None)
+            return found.model_copy(deep=True) if found else None
+
+    def save_quiz_answer(self, quiz: QuizRound, expected_answered: int) -> bool:
+        with self._lock:
+            for idx, item in enumerate(self._quiz_rounds):
+                if item.id == quiz.id:
+                    if item.answered != expected_answered:
+                        return False
+                    self._quiz_rounds[idx] = quiz.model_copy(deep=True)
+                    self._persist()
+                    return True
+            return False
+
+    def list_quiz_rounds(self, user_id: str, limit: int) -> list[QuizRound]:
+        with self._lock:
+            mine = [q for q in self._quiz_rounds if q.user_id == user_id]
+            mine.sort(key=lambda q: q.created_at, reverse=True)
+            return [q.model_copy(deep=True) for q in mine[:limit]]
+
+    def quiz_totals(self) -> list[QuizTotals]:
+        with self._lock:
+            return totals_from_rounds(self._quiz_rounds)
 
     # Ads
     def get_ads_state(self) -> AdsStateResponse:

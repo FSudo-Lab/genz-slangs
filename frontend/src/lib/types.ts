@@ -73,6 +73,64 @@ export interface LeaderRow {
   approvedCount: number;
 }
 
+/* ---------- GA-38 slang quiz ---------- */
+export type QuizType = "meaning" | "word" | "blank";
+
+/** A quiz question. The answer fields are filled only after it has been answered. */
+export interface QuizQuestion {
+  index: number;
+  type: QuizType;
+  prompt: string;
+  choices: string[];
+  chosenIndex: number | null;
+  answerIndex: number | null;
+  correct: boolean | null;
+  word: string | null;
+  slug: string | null;
+}
+
+export interface QuizRound {
+  id: string;
+  questions: QuizQuestion[];
+  score: number;
+  answered: number;
+  total: number;
+  finished: boolean;
+}
+
+/** One past round in the player's history. */
+export interface QuizRoundSummary {
+  id: string;
+  score: number;
+  answered: number;
+  total: number;
+  finished: boolean;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface QuizAnswer {
+  question: QuizQuestion;
+  score: number;
+  answered: number;
+  total: number;
+  finished: boolean;
+}
+
+export interface QuizLeaderRow {
+  user: { id: string; username: string };
+  /** Total correct answers across every round. */
+  score: number;
+  answered: number;
+  rounds: number;
+}
+
+export interface QuizLeaderboard {
+  top: QuizLeaderRow[];
+  me: QuizLeaderRow | null;
+  myRank: number | null;
+}
+
 export interface Result {
   ok: boolean;
   error?: string;

@@ -16,7 +16,21 @@ import { pruneAdMedia } from "./adMedia";
 import { api, ApiError, getToken, setToken } from "./api";
 import { checkCategoryName as checkCategoryRules } from "./categories";
 import { DEFAULT_CATEGORIES } from "./types";
-import type { Ad, AdMedia, AdSize, AppNotification, LeaderRow, Result, Slang, SubmitInput, User } from "./types";
+import type {
+  Ad,
+  AdMedia,
+  AdSize,
+  AppNotification,
+  LeaderRow,
+  QuizAnswer,
+  QuizLeaderboard,
+  QuizRound,
+  QuizRoundSummary,
+  Result,
+  Slang,
+  SubmitInput,
+  User,
+} from "./types";
 
 /** Message the Ads page sends to its live preview iframe with the current draft ads and slots. */
 export const AD_DRAFT_MESSAGE = "gen-archives:ad-draft";
@@ -91,6 +105,16 @@ interface Store {
   approve: (id: string) => Promise<Result>;
   reject: (id: string, reason: string) => Promise<Result>;
   recordView: (id: string) => void;
+  /** GA-38: start a quiz round. The API keeps the answers until each question is answered. */
+  startQuiz: () => Promise<QuizRound>;
+  /** GA-38: answer the next question of a round. */
+  answerQuiz: (roundId: string, index: number, choice: number) => Promise<QuizAnswer>;
+  /** GA-38: the signed-in player's last rounds, newest first. */
+  loadQuizHistory: () => Promise<QuizRoundSummary[]>;
+  /** GA-38: one of the player's rounds (to review it, or continue an unfinished one). */
+  getQuizRound: (roundId: string) => Promise<QuizRound>;
+  /** GA-38: Top 10 quiz players (admins excluded) and the signed-in player's rank. */
+  loadQuizLeaderboard: () => Promise<QuizLeaderboard>;
   resetDemo: () => void;
   categories: string[];
   addCategory: (name: string, allowSimilar?: boolean) => Promise<Result>;
@@ -611,6 +635,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(() => undefined);
   }, [viewerId]);
 
+  const startQuiz = useCallback(() => api<QuizRound>("/api/quiz/rounds", { method: "POST" }), []);
+  const answerQuiz = useCallback(
+    (roundId: string, index: number, choice: number) =>
+      api<QuizAnswer>(`/api/quiz/rounds/${encodeURIComponent(roundId)}/answer`, {
+        method: "POST",
+        body: JSON.stringify({ index, choice }),
+      }),
+    [],
+  );
+  const loadQuizHistory = useCallback(() => api<QuizRoundSummary[]>("/api/quiz/rounds"), []);
+  const getQuizRound = useCallback(
+    (roundId: string) => api<QuizRound>(`/api/quiz/rounds/${encodeURIComponent(roundId)}`),
+    [],
+  );
+  const loadQuizLeaderboard = useCallback(() => api<QuizLeaderboard>("/api/quiz/leaderboard"), []);
+
   const resetDemo = useCallback(() => {
     void (async () => {
       try {
@@ -914,6 +954,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     approve,
     reject,
     recordView,
+    startQuiz,
+    answerQuiz,
+    loadQuizHistory,
+    getQuizRound,
+    loadQuizLeaderboard,
     resetDemo,
     categories: state.categories,
     addCategory,

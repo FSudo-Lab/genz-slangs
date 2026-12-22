@@ -767,3 +767,64 @@ Remaining slots: Archive Above Results Grid, Archive Below Results Grid, Archive
 ### Pending
 
 - Verify live in a regular browser with multiple signed-in Google accounts after logout.
+
+## GA-38 — Implement Slang Quiz Game
+
+- Priority: Medium. Type: New Feature. Role: Registered User. Page: Quiz (new page) and Top 10.
+- Ticket branch: `feature/GA38-Implement-Slang-Quiz-game`. Base: `development` at `1723f1c`.
+- Task: a quiz for registered users on published words, with three question types (guess the meaning, guess the word, fill in the blank), instant feedback, a results summary, scores saved to the account, and a quiz leaderboard without admins.
+- Decisions (agreed before building): 10 questions a round; the leaderboard ranks by total correct answers across all rounds; the quiz leaderboard is a third tab on Top 10.
+
+### Implementation
+
+- **Round (API):** `POST /api/quiz/rounds` (logged in only, 401 for guests) builds 10 questions from APPROVED words, shuffled with `random.SystemRandom`:
+  - No word is asked twice in a round. Question types are mixed (4 / 3 / 3).
+  - Fill in the blank only uses words found in their own example (whole word, case-insensitive, straight or curly apostrophe), with the word replaced by `_____`. If not enough words fit, that slot becomes another type. In the seed data 32 of 34 words fit (not Slay, Yeet).
+  - Each question has 4 different choices from approved words: meanings for "guess the meaning", words for the other two. A wrong choice that would also be right is left out (same meaning; a word that also appears in the example).
+  - Fewer than 4 approved words: 409 "There aren't enough published words for a quiz yet."
+- **No cheating from the browser:** the round, with its answers, is stored on the server. The browser gets the questions without the answers. `POST /api/quiz/rounds/{id}/answer` takes `{index, choice}` and returns whether it was right and the right answer. Questions must be answered in order, once each (409 otherwise). Saving is a compare-and-set on the number of answers, plus a lock, so a double tap can't count twice. Another user's round answers 404. The score is counted on the server only.
+- **Results:** `GET /api/quiz/rounds/{id}` returns the round with the answered questions. The score and answers are saved with the round.
+- **Leaderboard:** `GET /api/quiz/leaderboard` (public) returns the Top 10 by total correct answers (ties: fewer answers first), admins and players with no answers left out, plus the signed-in player's own row and rank. Rows carry only id and username (no email).
+- **Quiz page (`/quiz`):** guests see the `Guard` gate "Log in to play" (Guard now takes a custom title and text). Signed-in users get:
+  - Intro: the three question types, their total and rank, "Start a round", "Quiz leaderboard".
+  - Question: progress bar and score, the type label, the prompt (a big word, a meaning, or a sentence with a drawn blank), four choices in a hairline grid. After answering, the right choice turns ink with "Answer", a wrong pick turns accent with "Your pick", the others fade, and a line says "Correct." or "Not quite. The answer is …". Keys 1–4 or A–D answer; focus moves to "Next question", so Enter goes on.
+  - Results: score (for example 7/10), a short verdict, "saved to your account", total and rank, every question with ✓/✕, the answer and the user's pick, a link to each word, "Play again" and "Quiz leaderboard".
+- **Follow-up (after review in the browser):**
+  - The right answer is now green (`--good`), not black, and so are the ✓ marks in the results and "Correct.".
+  - **Game history:** `GET /api/quiz/rounds` returns the player's last 20 rounds, newest first (score, answered, total, finished, date). The quiz page shows "Your rounds" under the intro and the results: date, score (for example 4/10) with a green bar, and "Review →" (finished, opens its results) or "Continue (3/10) →" (unfinished, opens the next unanswered question). The round on screen is marked "Showing".
+  - **Top 10 tabs:** a line divides the three tabs.
+  - **Podium:** three separate cards on one baseline. The podium is at most 760 px wide and centered. No. 1 is in the middle, widest and tallest (230 px, accent top border, bigger name, avatar and score), No. 2 is lower (195 px), No. 3 lower again (170 px, smaller score). (Made smaller after review: the first version was 300 / 255 / 220 px across the full width.) On phones they stack No. 1, 2, 3. Each card's details are centered, No. 1 has an accent crown (inline SVG), and each place has a fixed column, so with only one or two players No. 1 still sits in the middle.
+  - **Rank list bars removed:** the red line under rows 4–10 (each row's score as a share of the top score, `.lb-bar`) was confusing, so it is gone from every tab, with its unused `grow` animation.
+  - **Page change feedback (system-wide, asked during this ticket):** in `npm run dev` the first visit to a page waited ~1–1.3 s while Next.js compiled it, with no sign that anything was happening (measured: Home 1.27 s, Archive 0.97 s first time; ~0.1 s after). The Navbar now watches link clicks to other pages: the red highlight moves to the clicked link at once, and if the page isn't on screen after 120 ms a loading layer (page skeleton plus a running accent bar under the navbar) covers the old page until the new one renders. It clears when the path changes, or after 10 s if the change never happens. Quick changes show nothing extra. Animations use transform and opacity only.
+- **Navbar:** "Quiz" link after Top 10, for everyone (guests reach the gate).
+- **Top 10:** third tab "Quiz" (also opened by `/leaderboard?tab=quiz`). Loaded from the API when the tab opens and again after logging in or out. Podium and list show correct answers with "% right, N rounds". The "you" card shows the player's own rank even outside the Top 10. The tabs share the width so three fit at 375 px.
+
+### Files changed
+
+- `backend/app/schemas/quiz.py` (new), `backend/app/services/quiz_service.py` (new), `backend/app/routers/quiz.py` (new), `backend/app/main.py` (router).
+- `backend/app/repositories/base.py`, `local_store.py`, `supabase_store.py`: `add_quiz_round`, `get_quiz_round`, `save_quiz_answer`, `quiz_totals`. Local store keeps rounds as `quizRounds`; demo reset clears them.
+- `backend/tests/test_quiz.py` (new): 8 tests (one for the history).
+- `database/migrations/012_quiz.sql` (new): `quiz_rounds` table (RLS on, no policies) and `quiz_totals()` (service role only). `database/README.md` lists it.
+- `frontend/src/app/quiz/page.tsx` (new), `frontend/src/app/leaderboard/page.tsx` (Quiz tab), `frontend/src/lib/store.tsx` (`startQuiz`, `answerQuiz`, `loadQuizLeaderboard`), `frontend/src/lib/types.ts` (quiz types), `frontend/src/components/Guard.tsx` (gate text props), `frontend/src/components/Navbar.tsx` (Quiz link, instant highlight and page-change loading), `frontend/src/app/globals.css` (quiz styles, three-tab bar, podium, route loading).
+- `AGENTS.md` (quiz rules), `docs/context-file-tickets.md`.
+
+### Verification
+
+- `python -m pytest -q`: 34 passed (with the history test) (7 new: guest blocked, published words only and no repeats, answers hidden until answered, feedback and no double or skipped answers, score saved and round finished, other users can't see a round, leaderboard totals without admins and without emails, whole-word blanks).
+- 2,000 generated rounds from the seed words: never a repeated word, always 4 different choices.
+- `npx tsc --noEmit` passed. `npm run build` passed (`/quiz` 3.57 kB); its one warning is the older `align-items: end` in `.section-head`, not from this ticket.
+- Browser (frontend against a local in-memory API on port 8001, since 012 was not yet run on Supabase):
+  - Guest at `/quiz`: "Log in to play" gate.
+  - kyla.exe at 1280: intro, a full round by keyboard (1–4 then Enter), feedback after each answer, results 2/10 with "Rank #1", Quiz tab opened from "Quiz leaderboard".
+  - 375 wide: question with one column of choices, no horizontal scroll; three tabs fit.
+  - Admin played a round and was not on the quiz leaderboard; the admin navbar (7 links) fits at 1280.
+- Against Supabase after running 012 (API on port 8000): guest start 401; kyla.exe got 10 questions with answers hidden and no repeated word; 6 right and 4 wrong gave 6/10, finished; answering again 409; the admin reading kyla's round 404; quiz leaderboard showed kyla.exe 6 correct, 1 round, rank 1; the browser (anon) key read nothing from `quiz_rounds`. The test round was deleted afterwards.
+- Follow-up checks against Supabase (1280 and 375): the right answer computes to `rgb(46, 107, 58)` (`--good`); history listed kyla's rounds; "Continue" reopened an unfinished round at question 2; "Review" opened a finished round's results (3/10) with green ✓; the tabs show dividers; the podium steps No. 1 > No. 2 > No. 3; no horizontal scroll at 375. The test round was deleted afterwards.
+
+### Database changes
+
+- `database/migrations/012_quiz.sql` has been run in Supabase. Without it, the quiz endpoints return 500 on the Supabase backend.
+
+### Pending
+
+- The existing Most viewed / Most published leaderboard sends each user's email (`UserPublic`); the quiz board does not. Not changed here.

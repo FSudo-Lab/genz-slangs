@@ -7,7 +7,7 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 
 ## Roles and rules
 - **Guest:** read-only (home `/`, archive, word page, leaderboard). No account needed to browse. Cannot submit.
-- **User:** everything a guest can do, plus submit, view "My submissions", edit and resubmit rejected entries.
+- **User:** everything a guest can do, plus submit, view "My submissions", edit and resubmit rejected entries, and play the slang quiz (`/quiz`).
 - **Admin:** approve or reject pending entries. A rejection REQUIRES a reason. Admins are set manually (no admin signup).
 - Submission lifecycle: `pending → approved | rejected`. Rejected → user edits → `pending` again.
 - Only `approved` slang is public, searchable, viewable, and counted in leaderboards.
@@ -27,6 +27,12 @@ A dictionary of Gen Z slang. Guests can browse. Logged-in users can submit. Admi
 - **Most viewed:** sum of `views` across the user's APPROVED slang.
 - **Most published:** count of the user's APPROVED slang.
 - Views (GA-33, counted by the API in the `slang_views` table): a logged-in user counts once per word, ever. A guest counts once per word per browser every 24 hours. A word's `views` always equals its rows in `slang_views`.
+- **Quiz (GA-38):** total correct answers across all of a player's quiz rounds; on a tie, fewer answers ranks higher. Shown as the third tab on Top 10 (`/leaderboard?tab=quiz`).
+
+## Slang quiz (GA-38)
+- `/quiz`, logged-in only (guests see the `Guard` gate "Log in to play"; the API answers 401). Admins can play but are left off the quiz leaderboard.
+- A round is 10 questions from APPROVED words only, no word twice in a round, mixing: guess the meaning, guess the word, fill in the blank (only words that appear in their own example).
+- The API builds the round and keeps the answers (`quiz_rounds` table, no browser access). An answer is shown only after the user answers; questions go in order and each is answered once. The browser never sends a score.
 
 ## Stack
 - Frontend: Next.js (App Router) + TypeScript, plain CSS in `src/app/globals.css`. No UI library.
