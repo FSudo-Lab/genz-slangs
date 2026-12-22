@@ -1,3 +1,32 @@
+import type { PartOfSpeech, Slang, SubmitInput } from "./types";
+
+/** GA-39: the Part of Speech dropdown, in the order the ticket lists them. */
+export const PARTS_OF_SPEECH: { id: PartOfSpeech; label: string }[] = [
+  { id: "noun", label: "Noun" },
+  { id: "verb", label: "Verb" },
+  { id: "adjective", label: "Adjective" },
+  { id: "adverb", label: "Adverb" },
+  { id: "interjection", label: "Interjection" },
+  { id: "phrase", label: "Phrase" },
+];
+export const PRONUNCIATION_MAX = 60;
+
+export const partOfSpeechLabel = (id?: PartOfSpeech | null) => PARTS_OF_SPEECH.find((p) => p.id === id)?.label ?? "";
+
+/** The form values for editing an existing entry. */
+export function toSubmitInput(s: Slang): SubmitInput {
+  return {
+    word: s.word,
+    meaning: s.meaning,
+    example: s.example,
+    origin: s.origin,
+    category: s.category,
+    partOfSpeech: s.partOfSpeech ?? null,
+    pronunciation: s.pronunciation ?? "",
+    relatedIds: s.relatedIds ?? [],
+  };
+}
+
 export function slugify(input: string): string {
   return input
     .toLowerCase()

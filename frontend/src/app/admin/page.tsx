@@ -9,6 +9,9 @@ import StatusBadge from "@/components/StatusBadge";
 import { useStore } from "@/lib/store";
 import { timeAgo } from "@/lib/utils";
 import BusyLabel from "@/components/BusyLabel";
+import SubmitForm from "@/components/SubmitForm";
+import WordSay from "@/components/WordSay";
+import { toSubmitInput } from "@/lib/utils";
 
 const TEMPLATES = [
   "Not widely used yet. Add a source or more examples, then resubmit.",
@@ -19,7 +22,7 @@ const TEMPLATES = [
 ];
 
 function Content() {
-  const { pending, approved, slangs, getUser, approve, reject } = useStore();
+  const { pending, approved, slangs, getUser, approve, reject, updateSlang } = useStore();
   const [tab, setTab] = useState<"pending" | "rejected" | "reviewed">("pending");
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -30,6 +33,8 @@ function Content() {
   // The dialog stays open with a spinner until the server answers.
   const [approveBusy, setApproveBusy] = useState(false);
   const [rejectBusy, setRejectBusy] = useState(false);
+  // GA-39: edit a waiting word (every field, including part of speech and pronunciation) before approving or rejecting it.
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const handleApprove = async (id: string) => {
     if (approveBusy) return;
@@ -73,8 +78,15 @@ function Content() {
       <p>No words match &ldquo;{q.trim()}&rdquo;.</p>
     </div>
   );
+  const editing = pending.find((s) => s.id === editingId);
   const target = pending.find((s) => s.id === rejectingId);
   const approveTarget = pending.find((s) => s.id === approvingId);
+  // GA-39: a word needs its part of speech and pronunciation before it can go live (the API checks this too).
+  const missing = approveTarget
+    ? [!approveTarget.partOfSpeech && "Part of speech", !approveTarget.pronunciation?.trim() && "Pronunciation"].filter(
+        (m): m is string => Boolean(m)
+      )
+    : [];
 
   const close = () => {
     if (rejectBusy) return;
@@ -149,6 +161,8 @@ function Content() {
                     <h3>{s.word}</h3>
                     <span className={`tag ${s.category}`}>{s.category}</span>
                   </div>
+                  <WordSay partOfSpeech={s.partOfSpeech} pronunciation={s.pronunciation} />
+                  {!s.partOfSpeech && !s.pronunciation && <p className="sub-meta" style={{ marginTop: 4 }}>No part of speech or pronunciation given.</p>}
                   <p>{s.meaning}</p>
                   <p style={{ marginTop: 10, color: "var(--ink)" }}>
                     <b>Example: </b>“{s.example}”
@@ -169,6 +183,9 @@ function Content() {
                     </button>
                     <button className="btn btn-danger btn-sm" onClick={() => setRejectingId(s.id)}>
                       Reject with reason
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setEditingId(s.id)}>
+                      Edit
                     </button>
                   </div>
                 </div>
@@ -205,7 +222,37 @@ function Content() {
         </div>
       )}
 
-      {approveTarget && typeof document !== "undefined" && createPortal(
+      {approveTarget && missing.length > 0 && typeof document !== "undefined" && createPortal(
+        <div className="modal-backdrop" onClick={() => setApprovingId(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true" aria-labelledby="missing-title">
+            <h3 id="missing-title">“{approveTarget.word}” isn&apos;t complete yet</h3>
+            <p className="lead" style={{ fontSize: "0.98rem", marginBottom: 12 }}>
+              Add these before you approve it:
+            </p>
+            <ul className="missing-list">
+              {missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+            <div className="modal-actions">
+              <button className="btn btn-ghost btn-sm" onClick={() => setApprovingId(null)}>Cancel</button>
+              <button
+                className="btn btn-primary btn-sm"
+                autoFocus
+                onClick={() => {
+                  setEditingId(approveTarget.id);
+                  setApprovingId(null);
+                }}
+              >
+                Edit details
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {approveTarget && missing.length === 0 && typeof document !== "undefined" && createPortal(
         <div className="modal-backdrop" onClick={() => { if (!approveBusy) setApprovingId(null); }}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Approve submission">
             <h3>Approve “{approveTarget.word}”?</h3>
@@ -223,6 +270,34 @@ function Content() {
                 <BusyLabel busy={approveBusy} text="Approving…">Yes, approve</BusyLabel>
               </button>
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {editing && typeof document !== "undefined" && createPortal(
+        <div className="modal-backdrop" onClick={() => setEditingId(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`Edit ${editing.word}`}>
+            <h3>Edit “{editing.word}”</h3>
+            <p className="lead" style={{ fontSize: "0.98rem", marginBottom: 18 }}>
+              Fix anything before you decide. The word stays in the queue until you approve or reject it.
+            </p>
+            <SubmitForm
+              initial={toSubmitInput(editing)}
+              ignoreId={editing.id}
+              submitLabel="Save changes"
+              confirmTitle="Save changes?"
+              confirmText="The word stays waiting for review with your changes."
+              confirmLabel="Yes, save"
+              onCancel={() => setEditingId(null)}
+              onSubmit={(input) => {
+                const res = updateSlang(editing.id, input);
+                void Promise.resolve(res).then((done) => {
+                  if (done.ok) setEditingId(null);
+                });
+                return res;
+              }}
+            />
           </div>
         </div>,
         document.body

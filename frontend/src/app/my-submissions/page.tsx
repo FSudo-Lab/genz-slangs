@@ -12,7 +12,7 @@ import StatusBadge from "@/components/StatusBadge";
 import SubmitForm from "@/components/SubmitForm";
 import { useStore } from "@/lib/store";
 import type { SlangStatus } from "@/lib/types";
-import { formatNumber, timeAgo } from "@/lib/utils";
+import { formatNumber, timeAgo, toSubmitInput } from "@/lib/utils";
 
 type Filter = "all" | SlangStatus;
 
@@ -182,7 +182,7 @@ function Content() {
               Fix what the admin pointed out, then send it back for review.
             </p>
             <SubmitForm
-              initial={{ word: editing.word, meaning: editing.meaning, example: editing.example, origin: editing.origin, category: editing.category, relatedIds: editing.relatedIds ?? [] }}
+              initial={toSubmitInput(editing)}
               ignoreId={editing.id}
               submitLabel="Resubmit"
               onCancel={() => setEditingId(null)}

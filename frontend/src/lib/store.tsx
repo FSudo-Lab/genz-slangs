@@ -186,7 +186,12 @@ function asUser(raw: Omit<User, "password">): User {
 }
 
 function asSlang(raw: Slang): Slang {
-  return { ...raw, origin: raw.origin ?? "", relatedIds: raw.relatedIds?.length ? raw.relatedIds : undefined };
+  return {
+    ...raw,
+    origin: raw.origin ?? "",
+    partOfSpeech: raw.partOfSpeech ?? null,
+    pronunciation: raw.pronunciation ?? "",
+    relatedIds: raw.relatedIds?.length ? raw.relatedIds : undefined };
 }
 
 function mergeSlangs(base: Slang[], extra: Slang[]): Slang[] {

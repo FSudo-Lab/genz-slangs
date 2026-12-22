@@ -4,10 +4,11 @@ import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useStore } from "@/lib/store";
 import type { Category, Result, Slang, SubmitInput } from "@/lib/types";
-import { slugify } from "@/lib/utils";
+import { PRONUNCIATION_MAX, slugify } from "@/lib/utils";
+import PosSelect from "@/components/PosSelect";
 import BusyLabel from "@/components/BusyLabel";
 
-const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "", relatedIds: [] };
+const EMPTY: SubmitInput = { word: "", meaning: "", example: "", origin: "", category: "", partOfSpeech: null, pronunciation: "", relatedIds: [] };
 const MAX_RELATED = 5;
 const DEFAULT_VISIBLE_CATS = 5;
 
@@ -314,6 +315,27 @@ export default function SubmitForm({
         <div className={`hint ${wordHint.cls}`}>
           <span>{wordHint.text}</span>
           <span>{values.word.length}/40</span>
+        </div>
+      </div>
+
+      <div className="field-row">
+        <div className="field">
+          <label htmlFor="part-of-speech">Part of speech (optional)</label>
+          <PosSelect id="part-of-speech" value={values.partOfSpeech ?? null} onChange={(v) => set("partOfSpeech", v)} />
+        </div>
+        <div className="field">
+          <label htmlFor="pronunciation">Pronunciation (optional)</label>
+          <input
+            id="pronunciation"
+            value={values.pronunciation ?? ""}
+            maxLength={PRONUNCIATION_MAX}
+            placeholder="RIZ, or MAYN KAIR-ik-ter"
+            onChange={(e) => set("pronunciation", e.target.value)}
+          />
+          <div className="hint">
+            <span>How it sounds. Caps for the stressed part.</span>
+            <span>{(values.pronunciation ?? "").length}/{PRONUNCIATION_MAX}</span>
+          </div>
         </div>
       </div>
 

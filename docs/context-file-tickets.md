@@ -886,3 +886,42 @@ Remaining slots: Archive Above Results Grid, Archive Below Results Grid, Archive
 #### Database changes (Spelling Bee)
 
 - `database/migrations/013_spelling_bee.sql` must be run in Supabase. Without it the Spelling Bee endpoints return 500 on the Supabase backend. It was run once, then changed (`bee_totals()` now counts the stored winners), so it has to be run again; it is safe to run again.
+
+## GA-39 — Add Part of Speech and Pronunciation to Slang Entries
+
+- Priority: Medium. Type: New Feature. Role: Registered User / Admin. Pages: Add Slang, Review Queue, Word Library, Word Details.
+- Ticket branch: `feature/GA39-Add-part-of-speech-and-pronounciation-to-slang-entries`. Base: `development` at `5c757be` (after GA-38).
+- Task: let users add a part of speech and a pronunciation when submitting; admins review and edit both; show them under the word on its page; save both with the entry.
+
+### Implementation
+
+- **Data:** two optional fields on every slang entry, `partOfSpeech` (`noun`, `verb`, `adjective`, `adverb`, `interjection`, `phrase`, or null) and `pronunciation` (free text, trimmed, up to 60 characters, `""` when not given). The API refuses other parts of speech and longer pronunciations (422). An empty choice from the form counts as not set.
+- **Saved everywhere an entry is written:** submit, resubmit after a rejection, and the admin edit (`PUT /api/admin/slangs/{id}`, which also works on waiting words and keeps their status). Supabase stores them in `slangs.part_of_speech` and `slangs.pronunciation`.
+- **Add Slang (and resubmit, and the Word Library edit, which share the form):** "Part of speech (optional)" dropdown (Not sure / skip, Noun, Verb, Adjective, Adverb, Interjection, Phrase) next to "Pronunciation (optional)" (placeholder "RIZ, or MAYN KAIR-ik-ter", hint "How it sounds. Caps for the stressed part.", counter /60), right under the word, the two the same width and height (48 px); stacked on phones. The dropdown is our own (`components/PosSelect.tsx`): a button with a V that flips up while the list is open, keyboard (arrows, Enter, Escape) and outside-click close (changed after review: the fields were uneven, the browser arrow sat against the border, and the PM wanted a plain V that turns up when open). Both can be left empty. The live preview shows them under the word.
+- **Review Queue:** each waiting word shows "adjective · SKIH-bih-dee" under it, or "No part of speech or pronunciation given." A new "Edit" button opens the same full form as the Word Library (word, meaning, example, origin, category, part of speech, pronunciation, connected words), filled in; saving keeps the word waiting. (First built as a small "Edit details" dialog with only the two new fields; changed after review because the admin should be able to fix everything before deciding.) The author is not notified of the admin's edit; they see the result when it is approved or rejected.
+- **Approval needs both details (added after review):** both stay optional for the author, but the admin can't approve a word until it has a part of speech and a pronunciation. Approve on an incomplete word opens "“Fanum Tax” isn't complete yet" listing what's missing, with Cancel and "Edit details" (opens the full form). The API refuses it too: 400 "Add the part of speech and pronunciation before approving." (or only the one missing). The admin's own direct publish from Add Slang is not affected.
+- **Word Library:** each entry shows them under the word; "Edit" has both fields, filled in.
+- **Word Details page:** "noun · SKIB-ih-dee" under the big word (part of speech in italics, mono type), only when at least one is given. Screen readers hear "Part of speech: noun, Pronunciation: …".
+- Shared bits: `PARTS_OF_SPEECH`, `partOfSpeechLabel` and `toSubmitInput` in `lib/utils.ts`; the line under a word is `components/WordSay.tsx`.
+
+### Files changed
+
+- `backend/app/schemas/slang.py` (fields and checks), `backend/app/services/slang_service.py` (submit, resubmit, approval check), `backend/app/routers/slangs.py` (admin edit), `backend/app/repositories/supabase_store.py` (columns).
+- `backend/tests/test_slang_details.py` (new): 5 tests; `backend/tests/test_admin_leaderboard_notifications.py` (the resubmitted word now has both details so it can be approved).
+- `database/migrations/014_part_of_speech_pronunciation.sql` (new), `database/README.md`.
+- `frontend/src/lib/types.ts`, `frontend/src/lib/utils.ts`, `frontend/src/lib/store.tsx`, `frontend/src/components/SubmitForm.tsx`, `frontend/src/components/WordSay.tsx` (new), `frontend/src/components/PosSelect.tsx` (new), `frontend/src/app/submit/page.tsx`, `frontend/src/app/admin/page.tsx`, `frontend/src/app/admin/library/page.tsx`, `frontend/src/app/my-submissions/page.tsx`, `frontend/src/app/word/[slug]/page.tsx`, `frontend/src/app/globals.css`.
+- `AGENTS.md`, `docs/context-file-tickets.md`.
+
+### Verification
+
+- `python -m pytest -q`: 47 passed (5 new: approval refused while either detail is missing, allowed after the admin adds them; both fields optional and an empty choice is not set; saved on submit, shown to the review queue, edited by the admin without approving, published with the word, cleared from the library; kept on resubmit; an unknown part of speech or a 61-character pronunciation is refused).
+- `npx tsc --noEmit` passed.
+- Browser (local in-memory API on port 8001): kyla.exe submitted "Skibidi" as Adjective / "SKIH-bih-dee" (the preview showed it); the admin saw it in the Review Queue, changed it to Noun / "SKIB-ih-dee" (still waiting), approved it; with the full form, the admin changed Pookie's meaning, part of speech and pronunciation and it stayed waiting (1280 and 375, the form scrolls inside the dialog); the word page showed "noun · SKIB-ih-dee" under the word at 1280 and 375; the Word Library edit opened with both filled in; a word without them (Rizz) shows no extra line; no horizontal scroll on Add Slang at 375. Approve on Fanum Tax (no details) showed the modal listing "Part of speech" and "Pronunciation"; "Edit details" opened the form; the V rotated 180° when opened and back after picking Noun with the keyboard; a click outside closed the list but not the dialog; after saving, Approve showed the normal "Yes, approve" confirm.
+
+### Database changes
+
+- Run `database/migrations/014_part_of_speech_pronunciation.sql` in Supabase. Without it, saving a word fails on the Supabase backend (the columns don't exist yet).
+
+### Pending
+
+- Existing words have no part of speech or pronunciation; admins can add them from the Word Library.
